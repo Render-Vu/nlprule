@@ -45,6 +45,7 @@ Memoria de `nlprule-server`: ~165 MiB (LanguageTool en Docker: ~750 MiB); carga 
 | Ruta | Qué es |
 |---|---|
 | `nlprule/src/tokenizer/tag.rs` | Tagger: `WordStore` (FST palabra -> id del binario + un buffer id -> palabra), `WordTags` (pares lema/etiqueta en un vector plano), `words_with_prefix`, `is_known_form` |
+| `nlprule/src/tokenizer/sentencizer.rs` | segmentación en frases con las reglas SRX del binario (sustituye a `srx::Rules`, que cortaba mal) |
 | `nlprule/src/complete/` | Autocompletado: `mod.rs` (Completer, ranking), `context.rs` (reglas EAGLES de concordancia), `freq.rs` (frecuencias en FST) |
 | `nlprule/src/bin/complete.rs` | CLI de autocompletado |
 | `server/` | `nlprule-server`: `/v2/check` compatible con LanguageTool, `/complete`, `/rules`, `/health` |
@@ -85,6 +86,10 @@ revisar la lista entera.
   mismo tokenizer difieren en bytes. Comparar binarios por comportamiento, no con `cmp`.
 - glibc retiene la memoria temporal de la carga (~20-30 MB); el servidor llama a `malloc_trim`
   después de cargar. Para medir memoria, mirar el RSS tras cargar, no el pico.
+- srx 0.1.4 corta en el primer grupo de captura de `before_break(after_break)`: con grupos en
+  `before_break` (abreviaturas, «...») las reglas caen en otra posición. `Sentencizer` corta en el grupo
+  de `after_break`. Las pruebas de las reglas tratan cada ejemplo como una frase y no lo detectan:
+  para la segmentación, comparar con el campo `sentence` de los avisos de LanguageTool.
 - Para cambios que no deben alterar resultados (optimizaciones): volcar tokens, lemas, etiquetas,
   sugerencias y autocompletado de un corpus antes y después y comparar byte a byte; el banco solo
   mide calidad sobre 75 frases.

@@ -463,7 +463,8 @@ impl Tokenizer {
 
         Ok(Tokenizer {
             tagger: build_info.tagger().clone(),
-            sentencizer,
+            // `Sentencizer` has the serialized form of `srx::Rules`
+            sentencizer: bincode::deserialize(&bincode::serialize(&sentencizer)?)?,
             chunker,
             multiword_tagger,
             rules,

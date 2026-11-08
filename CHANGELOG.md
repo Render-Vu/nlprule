@@ -18,6 +18,14 @@
 - `emacs/nlprule-complete.el`: a `completion-at-point` function and minor mode for corfu (or any capf frontend)
   backed by `/complete`, keeping the server ranking, re-querying while typing, with ERT tests.
 
+## Fixes
+
+- Sentence segmentation: srx 0.1.4 took the first capture group of `before_break(after_break)` as the break
+  position, so the many LanguageTool SRX rules with groups in `before_break` applied at the wrong position:
+  abbreviations ("Sr.", "núm.", "aprox.", "p. ej.") and an ellipsis followed by lowercase split sentences,
+  and some real sentence ends were not split. The tokenizer now segments with its own `Sentencizer`, which
+  reads the same serialized rules and breaks at the `after_break` group. Binaries are unchanged.
+
 ## Internal improvements
 
 - Compact in-memory tagger: words are looked up in the FST of the binary instead of a `BiMap<String, _>`,

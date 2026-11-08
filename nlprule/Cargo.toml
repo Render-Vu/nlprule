@@ -27,6 +27,9 @@ fs-err = "2.5"
 aho-corasick = "0.7"
 half = { version = "1.7", features = ["serde"] }
 srx = { version = "^0.1.3", features = ["serde"] }
+# sentence segmentation with the srx rules, see tokenizer/sentencizer.rs
+regex = "1"
+regex-syntax-08 = { package = "regex-syntax", version = "0.8" }
 once_cell = "1"
 cfg-if = "1"
 

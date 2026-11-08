@@ -22,6 +22,7 @@ use std::{
 
 pub mod chunk;
 pub mod multiword;
+pub(crate) mod sentencizer;
 pub mod tag;
 
 use chunk::Chunker;
@@ -153,7 +154,7 @@ impl<'t> Iterator for SentenceIter<'t> {
 pub struct Tokenizer {
     pub(crate) rules: Vec<DisambiguationRule>,
     pub(crate) chunker: Option<Chunker>,
-    pub(crate) sentencizer: srx::Rules,
+    pub(crate) sentencizer: sentencizer::Sentencizer,
     pub(crate) multiword_tagger: Option<MultiwordTagger>,
     pub(crate) tagger: Arc<Tagger>,
     pub(crate) lang_options: TokenizerLangOptions,
