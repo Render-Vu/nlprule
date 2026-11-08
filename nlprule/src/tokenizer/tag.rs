@@ -7,10 +7,9 @@ use log::error;
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
-    cell::UnsafeCell,
+    convert::TryFrom,
     fmt,
     iter::{once, FusedIterator},
-    sync::Arc,
 };
 
 #[derive(Debug, Copy, Clone, Serialize, Deserialize, Hash, Eq, PartialEq, Ord, PartialOrd)]
@@ -198,10 +197,10 @@ impl From<Tagger> for TaggerFields {
     fn from(tagger: Tagger) -> Self {
         let mut tag_fst_items = Vec::new();
 
-        for (word_id, map) in tagger.tags.iter() {
+        for (word_id, pairs) in tagger.tags.iter() {
             let word = tagger.str_for_word_id(&word_id);
 
-            for (i, (inflect_id, pos_id)) in map.iter().enumerate() {
+            for (i, (inflect_id, pos_id)) in pairs.iter().enumerate() {
                 assert!(i < 255);
 
                 let key: Vec<u8> = word
@@ -229,31 +228,30 @@ impl From<Tagger> for TaggerFields {
 
         tag_fst_items.sort_by(|(a, _), (b, _)| a.cmp(b));
 
-        let mut word_store_items: Vec<_> = tagger
-            .word_store
-            .iter()
-            .map(|(key, value)| (key.clone(), value.0 as u64))
-            .collect();
-        word_store_items.sort_by(|(a, _), (b, _)| a.cmp(b));
-
-        let anchors = word_store_items
-            .iter()
-            .map(|(key, _)| key.clone())
-            // The distance between anchors, there are usually more than 300k words, so a step of 1000 allows dividing
-            // the work between threads nicely. Changing this by a factor of 10 only makes a couple of percent difference in speed.
-            .step_by(1_000)
-            .collect();
+        let mut anchors = Vec::new();
+        {
+            let mut stream = tagger.word_store.fst().stream();
+            let mut i = 0;
+            while let Some((key, _)) = stream.next() {
+                // The distance between anchors, there are usually more than 300k words, so a step of 1000 allows dividing
+                // the work between threads nicely. Changing this by a factor of 10 only makes a couple of percent difference in speed.
+                if i % 1_000 == 0 {
+                    anchors.push(
+                        std::str::from_utf8(key)
+                            .expect("word store keys are valid utf-8.")
+                            .to_owned(),
+                    );
+                }
+                i += 1;
+            }
+        }
 
         let tag_fst = Map::from_iter(tag_fst_items)
             .unwrap()
             .into_fst()
             .as_bytes()
             .to_vec();
-        let word_store_fst = Map::from_iter(word_store_items)
-            .unwrap()
-            .into_fst()
-            .as_bytes()
-            .to_vec();
+        let word_store_fst = tagger.word_store.into_fst_bytes();
 
         TaggerFields {
             tag_fst,
@@ -265,135 +263,247 @@ impl From<Tagger> for TaggerFields {
     }
 }
 
-/// An (unsafe) shared mutable slice. Can be used if the same index in the slice will never
-/// be used in different threads. See https://stackoverflow.com/a/65182786.
-#[derive(Copy, Clone)]
-struct UnsafeSlice<'a, T> {
-    slice: &'a [UnsafeCell<T>],
-}
-unsafe impl<'a, T: Send + Sync> Send for UnsafeSlice<'a, T> {}
-unsafe impl<'a, T: Send + Sync> Sync for UnsafeSlice<'a, T> {}
-
-impl<'a, T> UnsafeSlice<'a, T> {
-    pub fn new(slice: &'a mut [T]) -> Self {
-        let ptr = slice as *mut [T] as *const [UnsafeCell<T>];
-        Self {
-            slice: unsafe { &*ptr },
-        }
-    }
-
-    /// SAFETY: It is UB if two threads write to the same index without
-    /// synchronization.
-    pub unsafe fn write(&self, i: usize, value: T) {
-        let ptr = self.slice[i].get();
-        *ptr = value;
-    }
-}
-
 impl From<TaggerFields> for Tagger {
     fn from(data: TaggerFields) -> Self {
-        let word_store_fst = Map::new(data.word_store_fst).unwrap();
-        let mut word_store: BiMap<String, WordIdInt> = BiMap::with_capacity(word_store_fst.len());
-        let mut stream = word_store_fst.into_stream();
-
-        while let Some((key, value)) = stream.next() {
-            word_store.insert(
-                std::str::from_utf8(key)
-                    .expect("word store keys are valid utf-8.")
-                    .to_owned(),
-                WordIdInt(value as u32),
-            );
-        }
+        let word_store = WordStore::from_fst(Map::new(data.word_store_fst).unwrap());
 
         let tag_fst = Map::new(data.tag_fst).unwrap();
         let anchors = data.anchors;
 
-        let mut tags: Vec<Option<Vec<(WordIdInt, PosIdInt)>>> = vec![None; word_store.len()];
-        let tag_slice = UnsafeSlice::new(tags.as_mut_slice());
-
         // Anchors are strings set at more or less equal distance in the FST.
-        // Here, we iterate from one anchor to the next, on each thread.
-        // Because keys in the FST are sorted, we know that each thread will
-        // deal with a disjoint set of words. Thus, the accessed indices never overlap
-        // and we can use the `UnsafeSlice` to avoid synchronization.
-        anchors.maybe_par_iter().enumerate().for_each(|(i, _)| {
-            let mut stream_builder = tag_fst.range().ge(anchors[i].as_bytes());
+        // Here, we iterate from one anchor to the next, on each thread, collecting
+        // (word, lemma, POS) triples. The chunks are kept in key order, so the pairs
+        // of each word keep the order they have in the FST.
+        let chunks: Vec<Vec<(WordIdInt, WordIdInt, PosIdInt)>> = anchors
+            .maybe_par_iter()
+            .enumerate()
+            .map(|(i, _)| {
+                let mut stream_builder = tag_fst.range().ge(anchors[i].as_bytes());
 
-            if i + 1 < anchors.len() {
-                stream_builder = stream_builder.lt(anchors[i + 1].as_bytes());
-            }
-
-            let mut stream = stream_builder.into_stream();
-
-            let mut current_word_id: Option<WordIdInt> = None;
-            let mut current_vec: Option<Vec<(WordIdInt, PosIdInt)>> = None;
-
-            while let Some((key, value)) = stream.next() {
-                let word = std::str::from_utf8(&key[..key.len() - 1]).unwrap();
-                let word_id = *word_store.get_by_left(word).unwrap();
-
-                let value_bytes = value.to_be_bytes();
-                let lemma_id = WordIdInt(u32::from_be_bytes([
-                    value_bytes[0],
-                    value_bytes[1],
-                    value_bytes[2],
-                    value_bytes[3],
-                ]));
-                let pos_id = PosIdInt(u16::from_be_bytes([value_bytes[6], value_bytes[7]]));
-
-                if current_word_id == Some(word_id) {
-                    current_vec.as_mut().unwrap().push((lemma_id, pos_id));
-                } else {
-                    if let Some(id) = current_word_id {
-                        let word_id_idx = id.0 as usize;
-                        // SAFETY: see above. The word index is unique to this chunk.
-                        unsafe { tag_slice.write(word_id_idx, current_vec.take()) };
-                    }
-
-                    current_word_id = Some(word_id);
-                    current_vec = Some(vec![(lemma_id, pos_id)]);
+                if i + 1 < anchors.len() {
+                    stream_builder = stream_builder.lt(anchors[i + 1].as_bytes());
                 }
-            }
 
-            if let Some(vec) = current_vec {
-                let word_id_idx = current_word_id.unwrap().0 as usize;
+                let mut stream = stream_builder.into_stream();
 
-                // SAFETY: see above. The word index is unique to this chunk.
-                unsafe { tag_slice.write(word_id_idx, Some(vec)) };
-            }
-        });
+                let mut triples = Vec::new();
+                let mut current_word: Vec<u8> = Vec::new();
+                let mut current_word_id: Option<WordIdInt> = None;
+
+                while let Some((key, value)) = stream.next() {
+                    let word = &key[..key.len() - 1];
+
+                    // consecutive keys usually belong to the same word, only look up new ones
+                    let word_id = match current_word_id {
+                        Some(id) if current_word == word => id,
+                        _ => {
+                            let id = word_store
+                                .get_by_left_bytes(word)
+                                .expect("tagged words are in the word store");
+                            current_word.clear();
+                            current_word.extend_from_slice(word);
+                            current_word_id = Some(id);
+                            id
+                        }
+                    };
+
+                    let value_bytes = value.to_be_bytes();
+                    let lemma_id = WordIdInt(u32::from_be_bytes([
+                        value_bytes[0],
+                        value_bytes[1],
+                        value_bytes[2],
+                        value_bytes[3],
+                    ]));
+                    let pos_id = PosIdInt(u16::from_be_bytes([value_bytes[6], value_bytes[7]]));
+
+                    triples.push((word_id, lemma_id, pos_id));
+                }
+
+                triples
+            })
+            .collect();
 
         Tagger {
-            tags: WordIdMap(tags),
+            tags: WordTags::from_triples(word_store.len(), &chunks),
             tag_store: data.tag_store,
             word_store,
             lang_options: data.lang_options,
-            word_fst: Some(Arc::new(word_store_fst)),
         }
     }
 }
 
-#[derive(Default, Serialize, Deserialize, Clone)]
-pub(crate) struct WordIdMap<T>(pub Vec<Option<T>>);
+/// A read-only bidirectional map between words and their 32-bit IDs.
+///
+/// Words are looked up in an FST (word -> ID). For the other direction, all words are stored
+/// back to back in one string and `starts` holds the offset of each ID. Compared to a
+/// `BiMap<String, WordIdInt>` this avoids one heap allocation and two hash map entries per word,
+/// which matters for dictionaries with millions of words.
+#[derive(Default, Clone)]
+pub(crate) struct WordStore {
+    fst: Map<Vec<u8>>,
+    /// All words concatenated, in ID order.
+    text: String,
+    /// The word with ID `i` is `text[starts[i]..starts[i + 1]]`.
+    starts: Vec<u32>,
+}
 
-impl<T: Clone + Default> WordIdMap<T> {
-    pub fn get(&self, id: &WordIdInt) -> Option<&T> {
-        self.0
-            .get(id.0 as usize)
-            .map(|value| value.as_ref())
-            .flatten()
+impl WordStore {
+    /// Creates the store from an FST mapping each word to its ID. IDs are expected to be dense,
+    /// a missing ID maps to the empty string.
+    fn from_fst(fst: Map<Vec<u8>>) -> Self {
+        let mut lengths = vec![0u32; fst.len()];
+        let mut stream = fst.stream();
+        while let Some((key, id)) = stream.next() {
+            let id = id as usize;
+            if id >= lengths.len() {
+                lengths.resize(id + 1, 0);
+            }
+            lengths[id] = key.len() as u32;
+        }
+
+        let mut starts = Vec::with_capacity(lengths.len() + 1);
+        let mut total = 0usize;
+        starts.push(0);
+        for length in lengths {
+            total += length as usize;
+            starts.push(u32::try_from(total).expect("word store text fits in 4GB"));
+        }
+
+        let mut bytes = vec![0u8; total];
+        let mut stream = fst.stream();
+        while let Some((key, id)) = stream.next() {
+            let start = starts[id as usize] as usize;
+            bytes[start..start + key.len()].copy_from_slice(key);
+        }
+        let text = String::from_utf8(bytes).expect("word store keys are valid utf-8.");
+
+        WordStore { fst, text, starts }
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (WordIdInt, &T)> {
-        self.0
-            .iter()
+    /// Creates the store from (word, ID) pairs.
+    #[allow(dead_code)] // used in compile module
+    pub(crate) fn from_pairs<'a>(pairs: impl IntoIterator<Item = (&'a str, WordIdInt)>) -> Self {
+        let mut items: Vec<(&str, u64)> = pairs
+            .into_iter()
+            .map(|(word, id)| (word, id.0 as u64))
+            .collect();
+        items.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+
+        WordStore::from_fst(Map::from_iter(items).expect("words are unique"))
+    }
+
+    fn into_fst_bytes(self) -> Vec<u8> {
+        self.fst.into_fst().into_inner()
+    }
+
+    /// The FST mapping each word to its ID, sorted by word.
+    pub(crate) fn fst(&self) -> &Map<Vec<u8>> {
+        &self.fst
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.starts.len().saturating_sub(1)
+    }
+
+    pub(crate) fn get_by_left(&self, word: &str) -> Option<WordIdInt> {
+        self.get_by_left_bytes(word.as_bytes())
+    }
+
+    fn get_by_left_bytes(&self, word: &[u8]) -> Option<WordIdInt> {
+        self.fst.get(word).map(|id| WordIdInt(id as u32))
+    }
+
+    pub(crate) fn get_by_right(&self, id: &WordIdInt) -> Option<&str> {
+        let i = id.0 as usize;
+        let start = *self.starts.get(i)? as usize;
+        let end = *self.starts.get(i + 1)? as usize;
+        Some(&self.text[start..end])
+    }
+
+    /// Iterates over all (word, ID) pairs in ID order.
+    #[allow(dead_code)] // used in compile module
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, WordIdInt)> {
+        (0..self.len()).map(move |i| {
+            let id = WordIdInt(i as u32);
+            (self.get_by_right(&id).unwrap(), id)
+        })
+    }
+}
+
+/// The (lemma, POS) pairs of every word, stored contiguously: the pairs of the word with ID `i`
+/// are `pairs[offsets[i]..offsets[i + 1]]`. This avoids one `Vec` per word.
+#[derive(Default, Clone)]
+pub(crate) struct WordTags {
+    offsets: Vec<u32>,
+    pairs: Vec<(WordIdInt, PosIdInt)>,
+}
+
+impl WordTags {
+    /// Creates the table from chunks of (word, lemma, POS) triples. The pairs of a word keep
+    /// the order in which they appear in the chunks.
+    fn from_triples(n_words: usize, chunks: &[Vec<(WordIdInt, WordIdInt, PosIdInt)>]) -> Self {
+        let triples = || chunks.iter().flatten();
+
+        // count the pairs of each word, then turn the counts into start offsets
+        let mut offsets = vec![0u32; n_words + 1];
+        for (word_id, _, _) in triples() {
+            offsets[word_id.0 as usize] += 1;
+        }
+        let mut total = 0u32;
+        for offset in offsets.iter_mut() {
+            let count = *offset;
+            *offset = total;
+            total += count;
+        }
+
+        // `offsets[i]` serves as the write position of word `i`, so afterwards it holds the
+        // end of word `i`, i.e. the start of word `i + 1`
+        let mut pairs = vec![(WordIdInt(0), PosIdInt(0)); total as usize];
+        for (word_id, lemma_id, pos_id) in triples() {
+            let slot = &mut offsets[word_id.0 as usize];
+            pairs[*slot as usize] = (*lemma_id, *pos_id);
+            *slot += 1;
+        }
+        offsets.rotate_right(1);
+        offsets[0] = 0;
+
+        WordTags { offsets, pairs }
+    }
+
+    /// Creates the table from the pairs of each word, indexed by word ID.
+    #[allow(dead_code)] // used in compile module
+    pub(crate) fn from_vecs(tags: Vec<Option<Vec<(WordIdInt, PosIdInt)>>>) -> Self {
+        let mut offsets = Vec::with_capacity(tags.len() + 1);
+        let mut pairs = Vec::new();
+        offsets.push(0);
+        for word_tags in tags {
+            pairs.extend(word_tags.unwrap_or_default());
+            offsets.push(u32::try_from(pairs.len()).expect("less than 2^32 tags"));
+        }
+
+        WordTags { offsets, pairs }
+    }
+
+    /// The pairs of the given word, empty if it has none.
+    pub fn get(&self, id: &WordIdInt) -> &[(WordIdInt, PosIdInt)] {
+        let i = id.0 as usize;
+        match (self.offsets.get(i), self.offsets.get(i + 1)) {
+            (Some(&start), Some(&end)) => &self.pairs[start as usize..end as usize],
+            _ => &[],
+        }
+    }
+
+    /// Iterates over the words which have at least one pair.
+    pub fn iter(&self) -> impl Iterator<Item = (WordIdInt, &[(WordIdInt, PosIdInt)])> {
+        self.offsets
+            .windows(2)
             .enumerate()
-            .filter_map(|(index, maybe_value)| {
-                if let Some(value) = maybe_value {
-                    Some((WordIdInt(index as u32), value))
-                } else {
-                    None
-                }
+            .filter(|(_, range)| range[0] < range[1])
+            .map(move |(i, range)| {
+                (
+                    WordIdInt(i as u32),
+                    &self.pairs[range[0] as usize..range[1] as usize],
+                )
             })
     }
 }
@@ -414,10 +524,13 @@ impl<'a> Iterator for RawTagIter<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         self.slice_iter.next().map(move |(lemma_id, pos_id)| {
+            // the IDs are known, so there is no need to look the strings up again
             WordData::new(
-                self.tagger
-                    .id_word(self.tagger.str_for_word_id(lemma_id).into()),
-                self.tagger.id_tag(self.tagger.str_for_pos_id(pos_id)),
+                WordId(
+                    self.tagger.str_for_word_id(lemma_id).into(),
+                    Some(*lemma_id),
+                ),
+                PosId::regular(self.tagger.str_for_pos_id(pos_id), *pos_id),
             )
         })
     }
@@ -514,25 +627,22 @@ impl<'a> ExactSizeIterator for TagIter<'a> {
 /// - A POS bimap: A bimap assigning each POS tag a 16-bit ID. POS tags are a closed set, so there is an entry
 /// for every tag in the bimap. This allows e.g. storing a set of IDs of matching tags for a regex instead of actually
 /// evaluating it in the matcher logic.
-/// - A word bimap: A bimap assigning each known word a 32-bit ID. Words are not a closed set, so if an entry in this map
-/// does not exist it only means that the word is not known to nlprule. Still, the map can be used for optimizations similar
-/// to the POS bimap. The word bimap also stores lemmas since there is often a large overlap between known words
-/// and known lemmas.
+/// - A word store ([WordStore]): A read-only bimap assigning each known word a 32-bit ID. Words are not a closed set,
+/// so if an entry in this map does not exist it only means that the word is not known to nlprule. Still, the map can
+/// be used for optimizations similar to the POS bimap. The word store also stores lemmas since there is often a large
+/// overlap between known words and known lemmas. Words are looked up in an FST, IDs in one contiguous string.
 ///
 /// These two maps can be used to relatively cheaply in terms of memory allow (1) while retaining fast lookup.
 ///
-/// There is a `tags` map which associates a Word ID with *multiple* pairs of
+/// There is a `tags` table ([WordTags]) which associates a Word ID with *multiple* pairs of
 /// `(lemma_id, pos_id)` where the ID for the lemma is a regular 32-bit Word ID.
 #[derive(Default, Serialize, Deserialize, Clone)]
 #[serde(from = "TaggerFields", into = "TaggerFields")]
 pub struct Tagger {
-    pub(crate) tags: WordIdMap<Vec<(WordIdInt, PosIdInt)>>,
+    pub(crate) tags: WordTags,
     pub(crate) tag_store: BiMap<String, PosIdInt>,
-    pub(crate) word_store: BiMap<String, WordIdInt>,
+    pub(crate) word_store: WordStore,
     pub(crate) lang_options: TaggerLangOptions,
-    /// The sorted word store as FST, kept from deserialization to allow fast prefix search
-    /// (used for autocompletion). Not serialized: it is rebuilt from `word_store` on save.
-    pub(crate) word_fst: Option<Arc<Map<Vec<u8>>>>,
 }
 
 impl Tagger {
@@ -548,44 +658,27 @@ impl Tagger {
     ) -> Vec<(&'a str, Vec<WordData<'a>>)> {
         let mut out = Vec::new();
 
-        let push = |id: WordIdInt, out: &mut Vec<(&'a str, Vec<WordData<'a>>)>| {
-            if let Some(pairs) = self.tags.get(&id) {
-                if pairs.is_empty() {
-                    return;
-                }
-                let word = self.str_for_word_id(&id);
-                let data = RawTagIter {
-                    tagger: self,
-                    slice_iter: pairs.iter(),
-                }
-                .collect();
-                out.push((word, data));
-            }
-        };
+        let automaton = fst::automaton::Str::new(prefix).starts_with();
+        let mut stream = self.word_store.fst().search(automaton).into_stream();
+        let mut scanned = 0;
 
-        if let Some(fst) = &self.word_fst {
-            let automaton = fst::automaton::Str::new(prefix).starts_with();
-            let mut stream = fst.search(automaton).into_stream();
-            let mut scanned = 0;
+        while let Some((_, value)) = stream.next() {
+            scanned += 1;
+            if scanned > max_scan {
+                break;
+            }
 
-            while let Some((_, value)) = stream.next() {
-                scanned += 1;
-                if scanned > max_scan {
-                    break;
-                }
-                push(WordIdInt(value as u32), &mut out);
+            let id = WordIdInt(value as u32);
+            let pairs = self.tags.get(&id);
+            if pairs.is_empty() {
+                continue;
             }
-        } else {
-            let mut ids: Vec<(&str, WordIdInt)> = self
-                .word_store
-                .iter()
-                .filter(|(word, _)| word.starts_with(prefix))
-                .map(|(word, id)| (word.as_str(), *id))
-                .collect();
-            ids.sort_unstable();
-            for (_, id) in ids.into_iter().take(max_scan) {
-                push(id, &mut out);
+            let data = RawTagIter {
+                tagger: self,
+                slice_iter: pairs.iter(),
             }
+            .collect();
+            out.push((self.str_for_word_id(&id), data));
         }
 
         out
@@ -599,15 +692,10 @@ impl Tagger {
     /// Directly looks up the given word in the `tags` map and returns
     /// corresponding [WordData].
     fn get_raw(&self, word: &str) -> RawTagIter {
-        let slice = if let Some(pairs) = self
+        let slice = self
             .word_store
             .get_by_left(word)
-            .and_then(|x| self.tags.get(x))
-        {
-            pairs.as_slice()
-        } else {
-            &[]
-        };
+            .map_or(&[][..], |id| self.tags.get(&id));
 
         RawTagIter {
             tagger: &self,
@@ -654,7 +742,7 @@ impl Tagger {
     }
 
     #[allow(dead_code)] // used by compile module
-    pub(crate) fn word_store(&self) -> &BiMap<String, WordIdInt> {
+    pub(crate) fn word_store(&self) -> &WordStore {
         &self.word_store
     }
 
@@ -690,7 +778,7 @@ impl Tagger {
     /// Tags the given text.
     /// Unknown words will not get a numerical id.
     pub fn id_word<'a>(&self, text: Cow<'a, str>) -> WordId<'a> {
-        let id = self.word_store.get_by_left(text.as_ref()).copied();
+        let id = self.word_store.get_by_left(text.as_ref());
         WordId(text, id)
     }
 

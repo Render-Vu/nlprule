@@ -5,7 +5,7 @@
 - Grammar-aware word completion in the new `complete` module: prefix search over the tagger FST,
   expected part-of-speech tags inferred from the preceding words (Spanish EAGLES agreement rules),
   optional frequency ranking and optional validation of candidates with the rules.
-- `Tagger::words_with_prefix` and `Tagger::is_known_form`. The tagger keeps the word FST it loads (not serialized).
+- `Tagger::words_with_prefix` and `Tagger::is_known_form`.
 - `complete` CLI (`--features bin`) and the `nlprule-server` crate (LanguageTool-compatible `/v2/check` and `/complete`).
 - `scripts/download_es.sh` to fetch the Spanish binaries.
 - `bench/es`: quality benchmark against LanguageTool over the same `/v2/check` API (76 sentences,
@@ -17,6 +17,15 @@
   disambiguation rules). The `compile`, `test`, `test_disambiguation` and `run` bins build again.
 - `emacs/nlprule-complete.el`: a `completion-at-point` function and minor mode for corfu (or any capf frontend)
   backed by `/complete`, keeping the server ranking, re-querying while typing, with ERT tests.
+
+## Internal improvements
+
+- Compact in-memory tagger: words are looked up in the FST of the binary instead of a `BiMap<String, _>`,
+  word strings live in one buffer and the (lemma, POS) pairs in one flat vector. The Spanish tokenizer
+  takes ~165 MB instead of ~710 MB (English: 59 MB instead of 127 MB) and loads in about half the time.
+  The binary format is unchanged.
+- The multiword tagger uses an Aho-Corasick NFA instead of a DFA (~3 MB instead of ~25 MB for Spanish).
+- `nlprule-server` returns the memory freed after loading to the OS (glibc `malloc_trim`).
 
 # 0.6.4
 

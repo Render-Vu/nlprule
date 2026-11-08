@@ -23,7 +23,7 @@ use crate::{
     tokenizer::{
         chunk,
         multiword::{MultiwordTagger, MultiwordTaggerFields},
-        tag::{Tagger, TaggerLangOptions, WordIdMap},
+        tag::{Tagger, TaggerLangOptions, WordStore, WordTags},
         Tokenizer, TokenizerLangOptions,
     },
     types::*,
@@ -163,11 +163,12 @@ impl Tagger {
         }
 
         Ok(Tagger {
-            tags: WordIdMap(tags),
-            word_store,
+            tags: WordTags::from_vecs(tags),
+            word_store: WordStore::from_pairs(
+                word_store.iter().map(|(word, id)| (word.as_str(), *id)),
+            ),
             tag_store,
             lang_options,
-            word_fst: None,
         })
     }
 }
@@ -231,8 +232,8 @@ impl TextMatcher {
                 let set: DefaultHashSet<_> = data
                     .into_maybe_par_iter()
                     .filter_map(|(word, id)| {
-                        if matcher.is_match(word.as_str(), None, None) {
-                            Some(*id)
+                        if matcher.is_match(word, None, None) {
+                            Some(id)
                         } else {
                             None
                         }

@@ -193,6 +193,22 @@ fn handle(state: &State, mut request: Request) {
     }
 }
 
+/// Returns the memory freed after loading (temporary buffers of the deserialization, ~20-30 MB)
+/// to the OS. glibc keeps freed memory of its arenas otherwise, so it would stay in the RSS.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn release_free_memory() {
+    extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
+    // SAFETY: malloc_trim only releases free memory and has no preconditions.
+    unsafe {
+        malloc_trim(0);
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn release_free_memory() {}
+
 fn main() {
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("nlprule_server=info"),
@@ -266,6 +282,7 @@ fn main() {
             .map(|path| Frequencies::from_path(path).expect("can load frequencies")),
         language: value("language").to_string(),
     });
+    release_free_memory();
     info!("loaded in {:.2?}", start.elapsed());
 
     let address = format!("{}:{}", value("host"), value("port"));
