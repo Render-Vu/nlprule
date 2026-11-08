@@ -59,6 +59,16 @@ pub enum Engine {
     Text(Box<Regex>, DefaultHashMap<GraphId, usize>),
 }
 
+impl Engine {
+    /// The parts of the pattern (none for a regular expression).
+    pub(crate) fn parts(&self) -> &[composition::Part] {
+        match self {
+            Engine::Token(engine) => &engine.composition.parts,
+            Engine::Text(..) => &[],
+        }
+    }
+}
+
 struct TokenMatches<'a> {
     engine: &'a TokenEngine,
     index: usize,

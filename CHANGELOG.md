@@ -31,9 +31,24 @@
   they are LanguageTool's, in the same order. Not reported: words where another rule reports something, file
   names, versions and inline code, abbreviations, single letters. Benchmark detection 32/56 -> 38/56, no false
   positives. `nlprule-server` loads the lists and the frequencies from next to the rules binary.
+- Synthesis of forms, as LanguageTool's synthesizer but over the tagger dictionary: `Tagger::synthesize`
+  (forms of a lemma whose POS tag satisfies a predicate) and `Tagger::prepare_synthesis`, backed by an index
+  of the forms of each lemma built on first use (varint-coded differences of word IDs: ~4.5 MB and ~0.1 s
+  for Spanish). Grammar rules can now use `postag`, `postag_regexp`, `postag_replace` and a lemma as text
+  in `<match>` (232 more Spanish rules: haber impersonal, determiner-noun agreement, "detrás mío", ...); a
+  match with several forms gives one suggestion each, like "hubiera" and "hubiese". `case_conversion="preserve"`
+  is implemented (`Conversion::Preserve`). `nlprule-server` builds the index at startup.
+- Spanish binaries compiled from LanguageTool 6.8 (706 disambiguation rules, 1410 grammar rules). Benchmark
+  detection 38/56 -> 45/56 (coverage of LanguageTool 79 % -> 94 %), no false positives.
 
 ## Fixes
 
+- Unification uses only the readings of a token which match its pattern token (in an `<and>` group, its
+  first token), as LanguageTool: "Art + Nom/Adj = Nom" removed the adjective reading of "la envolvente"
+  because the adjective reading agreed with the article, and agreement rules then reported it.
+- Rules with the `picky` tag and rules with `min_prev_matches` (style repetitions) are disabled by default,
+  as in LanguageTool's default level: they reported dashes, quotes and repeated words LanguageTool does
+  not report (~760 warnings over 220 KB of technical documents).
 - Completion: the boost of a grammatical cue (imperfect subjunctive after "si") now always wins over
   frequency; with frequencies "si nosotros escrib" ranked "escribimos" first.
 - Sentence segmentation: srx 0.1.4 took the first capture group of `before_break(after_break)` as the break

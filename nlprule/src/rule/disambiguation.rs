@@ -30,6 +30,13 @@ impl PosFilter {
             .any(|x| filters.iter().all(|filter| filter.is_word_data_match(x)))
     }
 
+    /// Whether one of the readings matches all filters.
+    pub fn and_readings(filters: &[&Self], readings: &[&WordData]) -> bool {
+        readings
+            .iter()
+            .any(|x| filters.iter().all(|filter| filter.is_word_data_match(x)))
+    }
+
     pub fn apply(filters: &[Vec<&Self>], data: &mut Word) {
         data.retain(|x| {
             filters

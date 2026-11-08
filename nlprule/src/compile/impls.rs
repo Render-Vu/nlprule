@@ -169,6 +169,7 @@ impl Tagger {
             ),
             tag_store,
             lang_options,
+            lemma_forms: Default::default(),
         })
     }
 }
@@ -321,6 +322,21 @@ impl Rules {
                         |x| x.clone(),
                     );
 
+                    // LanguageTool only uses "picky" rules at the picky level, and rules with
+                    // `min_prev_matches` from the n-th time they match in a text (repetitions, a
+                    // count nlprule does not keep): both are off by default here
+                    let is_picky = |tags: Option<&String>| {
+                        tags.map_or(false, |x| x.split_whitespace().any(|tag| tag == "picky"))
+                    };
+                    let counts_matches = |min: Option<&String>| {
+                        min.map_or(false, |x| x.trim().parse::<usize>().map_or(true, |n| n > 0))
+                    };
+                    let off_by_default = is_picky(rule_structure.tags.as_ref())
+                        || is_picky(group.as_ref().and_then(|x| x.tags.as_ref()))
+                        || is_picky(category.tags.as_ref())
+                        || counts_matches(rule_structure.min_prev_matches.as_ref())
+                        || counts_matches(group.as_ref().and_then(|x| x.min_prev_matches.as_ref()));
+
                     match Rule::from_rule_structure(rule_structure, build_info) {
                         Ok(mut rule) => {
                             if (options.ids.is_empty()
@@ -331,7 +347,8 @@ impl Rules {
                                 rule.name = name;
                                 rule.category_name = category.name;
                                 rule.category_type = category.kind;
-                                rule.enabled = category_on && group_on && rule_on;
+                                rule.enabled =
+                                    category_on && group_on && rule_on && !off_by_default;
                                 Some(rule)
                             } else {
                                 None
@@ -695,6 +712,22 @@ mod composition {
     }
 
     impl AndAtom {
+        /// An `<and>` group: like [AndAtom::and], but each atom is kept in an AndAtom of its own.
+        pub(in crate::compile) fn group(atoms: Vec<Atom>) -> Atom {
+            let atoms: Vec<Atom> = atoms
+                .into_iter()
+                .map(|atom| match atom {
+                    Atom::AndAtom(_) => atom,
+                    atom => (AndAtom { atoms: vec![atom] }).into(),
+                })
+                .collect();
+            if atoms.len() == 1 {
+                atoms.into_iter().next().unwrap()
+            } else {
+                (AndAtom { atoms }).into()
+            }
+        }
+
         pub(in crate::compile) fn and(atoms: Vec<Atom>) -> Atom {
             let mut atoms: Vec<_> = atoms
                 .into_iter()

@@ -24,7 +24,10 @@ pub use grammar::Example;
 
 use self::{
     disambiguation::PosFilter,
-    engine::{composition::GraphId, EngineMatches},
+    engine::{
+        composition::{GraphId, Part},
+        EngineMatches,
+    },
     id::Index,
 };
 
@@ -38,17 +41,38 @@ pub(crate) struct Unification {
 }
 
 impl Unification {
-    pub fn keep(&self, graph: &MatchGraph, sentence: &MatchSentence) -> bool {
+    /// `parts` are the parts of the pattern: only the readings of a token which match its part
+    /// take part in the unification (see [Atom::reading_matcher][engine::composition::Atom]).
+    pub fn keep(&self, graph: &MatchGraph, sentence: &MatchSentence, parts: &[Part]) -> bool {
         let filters: Vec<_> = self.filters.iter().multi_cartesian_product().collect();
 
         let mut filter_mask: Vec<_> = filters.iter().map(|_| true).collect();
         let negate = self.mask.iter().all(|x| x.map_or(true, |x| !x));
 
-        for (group, maybe_mask_val) in graph.groups()[1..].iter().zip(self.mask.iter()) {
+        for (i, (group, maybe_mask_val)) in
+            graph.groups()[1..].iter().zip(self.mask.iter()).enumerate()
+        {
             if maybe_mask_val.is_some() {
+                let reading_matcher = parts.get(i).and_then(|part| part.atom.reading_matcher());
+
                 for token in group.tokens(sentence) {
+                    let readings: Vec<_> = token
+                        .word()
+                        .tags()
+                        .iter()
+                        .filter(|reading| {
+                            reading_matcher.map_or(true, |(matcher, case_sensitive)| {
+                                matcher.is_match(
+                                    std::slice::from_ref(*reading),
+                                    Some((sentence, graph)),
+                                    Some(case_sensitive),
+                                )
+                            })
+                        })
+                        .collect();
+
                     for (mask_val, filter) in filter_mask.iter_mut().zip(filters.iter()) {
-                        *mask_val = *mask_val && PosFilter::and(filter, token.word());
+                        *mask_val = *mask_val && PosFilter::and_readings(filter, &readings);
                     }
                 }
             }
@@ -140,7 +164,7 @@ impl DisambiguationRule {
 
         for graph in self.engine.get_matches(sentence, self.start, self.end) {
             if let Some(unification) = &self.unification {
-                if !unification.keep(&graph, sentence) {
+                if !unification.keep(&graph, sentence, self.engine.parts()) {
                     continue;
                 }
             }
@@ -300,7 +324,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
 
         self.matches.find_map(|graph| {
             if let Some(unification) = &rule.unification {
-                if !unification.keep(&graph, sentence) {
+                if !unification.keep(&graph, sentence, rule.engine.parts()) {
                     return None;
                 }
             }
@@ -311,7 +335,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
             let replacements: Vec<String> = rule
                 .suggesters
                 .iter()
-                .filter_map(|x| x.apply(sentence, &graph, start, end))
+                .flat_map(|x| x.apply(sentence, &graph, start, end))
                 .collect();
 
             let start = if replacements
@@ -357,8 +381,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                 Some(Suggestion::new(
                     rule.id.to_string(),
                     rule.message
-                        .apply(sentence, &graph, rule.start, rule.end)
-                        .expect("Rules must have a message."),
+                        .apply_message(sentence, &graph, rule.start, rule.end),
                     Span::from_positions(start, end),
                     replacements,
                 ))

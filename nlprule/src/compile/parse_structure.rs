@@ -374,18 +374,11 @@ fn parse_token(
     Ok(parts)
 }
 
-fn parse_match(m: structure::Match, engine: &Engine, info: &mut BuildInfo) -> Result<Match, Error> {
-    if m.postag.is_some()
-        || m.postag_regex.is_some()
-        || m.postag_replace.is_some()
-        || m.text.is_some()
-    {
-        // this would need a fully functional PosReplacer to work
-        return Err(Error::Unimplemented(
-            "postag, postag_regex, postag_replace and text in `match` are not implemented.".into(),
-        ));
-    }
-
+fn parse_match(
+    m: structure::Match,
+    engine: &Engine,
+    _info: &mut BuildInfo,
+) -> Result<Match, Error> {
     if m.include_skipped.is_some() {
         return Err(Error::Unimplemented(
             "include_skipped in `match` is not implemented.".into(),
@@ -409,18 +402,30 @@ fn parse_match(m: structure::Match, engine: &Engine, info: &mut BuildInfo) -> Re
             ));
         }
 
-        let matcher = match m.postag_regex.as_deref() {
-            Some("yes") => {
-                let regex = Regex::from_java_regex(&postag, true, false)?;
-                Matcher::new_regex(regex, false, true)
-            }
-            None => Matcher::new_string(either::Left(postag), false, false, true),
+        // LanguageTool also treats `postag` as a regular expression if there is a `postag_replace`
+        // (e.g. `<match no="1" postag="(V.*)" postag_replace="$1">afrontar</match>`)
+        let regexp = match m.postag_regex.as_deref() {
+            Some("yes") => true,
+            None | Some("no") => m.postag_replace.is_some(),
             x => panic!("unknown postag_regex value {:?}", x),
         };
+        let regex = if regexp {
+            Some(Regex::from_java_regex(&postag, true, true)?)
+        } else {
+            None
+        };
         Some(PosReplacer {
-            matcher: PosMatcher::new(matcher, info),
+            postag,
+            regex,
+            replace: m.postag_replace,
+            lemma: m.text.map(String::from),
         })
     } else {
+        if m.postag_replace.is_some() || m.text.is_some() {
+            return Err(Error::Unimplemented(
+                "postag_replace or text in `match` without postag is not implemented.".into(),
+            ));
+        }
         None
     };
 
@@ -439,9 +444,8 @@ fn parse_match(m: structure::Match, engine: &Engine, info: &mut BuildInfo) -> Re
             Some("startlower") => Conversion::StartLower,
             Some("startupper") | Some("firstupper") => Conversion::StartUpper,
             Some("allupper") => Conversion::AllUpper,
-            // LanguageTool keeps the case of the matched token; the replacement is derived
-            // from the token text already, so no conversion is the closest equivalent
-            Some("preserve") => Conversion::Nop,
+            // the case of the matched token, for synthesized forms ("los Estado" -> "los Estados")
+            Some("preserve") => Conversion::Preserve,
             Some(x) => {
                 return Err(Error::Unimplemented(format!(
                     "case conversion {} not supported.",
@@ -557,8 +561,10 @@ fn parse_tokens(
         out.extend(match token_combination {
             structure::TokenCombination::Token(token) => parse_token(token, case_sensitive, info)?,
             structure::TokenCombination::And(tokens) => {
+                // each token in its own AndAtom (same meaning): `Atom::reading_matcher` recognizes
+                // a group by its first atom being an AndAtom
                 let atom =
-                    AndAtom::and(parse_parallel_tokens(&tokens.tokens, case_sensitive, info)?);
+                    AndAtom::group(parse_parallel_tokens(&tokens.tokens, case_sensitive, info)?);
                 vec![Part {
                     atom,
                     quantifier: Quantifier::new(1, 1),

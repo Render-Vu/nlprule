@@ -2,11 +2,11 @@
 # Prepara los binarios de español en storage/ (necesarios para los tests, el CLI `complete`
 # y nlprule-server).
 #
-# Por defecto usa los del fork, compilados desde LanguageTool 6.6 y guardados en binaries/es/.
+# Por defecto usa los del fork, compilados desde LanguageTool 6.8 y guardados en binaries/es/.
 # Con --upstream descarga los originales de nlprule 0.6.4 (LanguageTool 5.2).
 # Con --force sustituye los que ya haya en storage/.
 #
-#   scripts/download_es.sh                 # binarios del fork (LanguageTool 6.6)
+#   scripts/download_es.sh                 # binarios del fork (LanguageTool 6.8)
 #   scripts/download_es.sh --upstream es en  # originales 0.6.4 para es y en
 #
 # Frecuencias (opcional): cualquier lista "palabra conteo" sirve, p. ej. la de OpenSubtitles en

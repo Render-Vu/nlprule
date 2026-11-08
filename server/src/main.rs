@@ -258,8 +258,8 @@ fn handle(state: &State, mut request: Request) {
     }
 }
 
-/// Returns the memory freed after loading (temporary buffers of the deserialization, ~20-30 MB)
-/// to the OS. glibc keeps freed memory of its arenas otherwise, so it would stay in the RSS.
+/// Returns the memory freed after loading (temporary buffers of the deserialization and of the
+/// synthesis index, ~20-30 MB) to the OS. glibc keeps freed memory of its arenas otherwise, so it would stay in the RSS.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn release_free_memory() {
     extern "C" {
@@ -371,6 +371,8 @@ fn main() {
         frequencies,
         language: value("language").to_string(),
     });
+    // the index of the forms of each lemma, for the rules which synthesize forms ("Habían" -> "Había")
+    state.tokenizer.tagger().prepare_synthesis();
     release_free_memory();
     info!("loaded in {:.2?}", start.elapsed());
 

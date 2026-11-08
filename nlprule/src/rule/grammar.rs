@@ -1,7 +1,8 @@
-use super::engine::composition::{GraphId, MatchGraph, MatchSentence, PosMatcher};
-use crate::types::*;
+use super::engine::composition::{GraphId, MatchGraph, MatchSentence};
 use crate::utils::{self, regex::Regex};
+use crate::{tokenizer::tag::Tagger, types::*};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum Conversion {
@@ -10,16 +11,29 @@ pub enum Conversion {
     StartLower,
     AllUpper,
     StartUpper,
+    /// The case of the matched text: uppercase if it is all uppercase, uppercase first letter if
+    /// it starts with one. New variants go at the end to keep existing binaries valid.
+    Preserve,
 }
 
 impl Conversion {
-    fn convert(&self, input: &str) -> String {
+    /// Converts `input`; `original` is the matched text, for [Conversion::Preserve].
+    fn convert(&self, input: &str, original: &str) -> String {
         match &self {
             Conversion::Nop => input.to_string(),
             Conversion::AllLower => input.to_lowercase(),
             Conversion::StartLower => utils::apply_to_first(input, |c| c.to_lowercase().collect()),
             Conversion::AllUpper => input.to_uppercase(),
             Conversion::StartUpper => utils::apply_to_first(input, |c| c.to_uppercase().collect()),
+            Conversion::Preserve => {
+                if !original.chars().next().map_or(false, char::is_uppercase) {
+                    input.to_string()
+                } else if original.chars().count() > 1 && utils::is_uppercase(original) {
+                    input.to_uppercase()
+                } else {
+                    utils::apply_to_first(input, |c| c.to_uppercase().collect())
+                }
+            }
         }
     }
 }
@@ -45,16 +59,93 @@ impl Example {
     }
 }
 
+/// Synthesis of a match (`postag`, `postag_replace` and a lemma as text of `<match>` in LanguageTool):
+/// the forms of the lemma of the matched token with another POS tag, e.g. "Habían" -> "Había".
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct PosReplacer {
-    pub(crate) matcher: PosMatcher,
+    /// The `postag` attribute: with `regex`, a regular expression over the tags of the matched token,
+    /// otherwise the tag to synthesize.
+    pub(crate) postag: String,
+    /// `postag` as a full-match regular expression, if `postag_regexp="yes"`.
+    pub(crate) regex: Option<Regex>,
+    /// `postag_replace`: replacement of `regex` in the tags of the matched token, which gives the
+    /// tag to synthesize (`$1` refers to the first group of `regex`).
+    pub(crate) replace: Option<String>,
+    /// The text of the match: the lemma to synthesize instead of the lemmas of the matched token.
+    pub(crate) lemma: Option<String>,
 }
 
 impl PosReplacer {
-    fn apply(&self, _text: &str, _sentence: &MatchSentence) -> Option<String> {
-        // TODO: needs to be implemented with correct ordering, currently rules which would need this are disabled
-        unimplemented!()
+    /// The synthesized forms, in alphabetical order. Follows `MatchState` of LanguageTool: the tag to
+    /// synthesize comes from the tags of the token which match `postag` (joined with `|` if there
+    /// are several), with `postag_replace` applied; if no tag matches, it is `postag` itself.
+    fn apply(&self, token: &Token, tagger: &Tagger) -> Vec<String> {
+        let readings: Vec<&WordData> = token
+            .word()
+            .tags()
+            .iter()
+            .filter(|x| !is_special_pos(x.pos().as_str()))
+            .collect();
+        let lemmas: Vec<&str> = match &self.lemma {
+            Some(lemma) => vec![lemma.as_str()],
+            None => readings
+                .iter()
+                .map(|x| x.lemma().as_str())
+                .filter(|x| !x.is_empty())
+                .collect(),
+        };
+        // an unknown word stays as it is
+        if self.lemma.is_none() && lemmas.is_empty() {
+            return vec![token.word().text().as_str().to_string()];
+        }
+
+        let synthesize = |accepts: &dyn Fn(&str) -> bool| -> Vec<String> {
+            let forms: BTreeSet<&str> = lemmas
+                .iter()
+                .flat_map(|lemma| tagger.synthesize(lemma, |pos| accepts(pos)))
+                .collect();
+            forms.into_iter().map(str::to_string).collect()
+        };
+
+        let regex = match &self.regex {
+            Some(regex) => regex,
+            None => return synthesize(&|pos| pos == self.postag),
+        };
+
+        let matching: Vec<&str> = readings
+            .iter()
+            .map(|x| x.pos().as_str())
+            .filter(|pos| regex.is_match(pos))
+            .collect();
+        let target = match (&self.replace, &self.lemma) {
+            (None, _) => matching.last().map(|pos| pos.to_string()),
+            // with a lemma, only the last matching tag
+            (Some(replace), Some(_)) => matching.last().map(|pos| regex.replace_all(pos, replace)),
+            (Some(replace), None) if !matching.is_empty() => Some(
+                matching
+                    .iter()
+                    .map(|pos| regex.replace_all(pos, replace))
+                    .collect::<Vec<_>>()
+                    .join("|"),
+            ),
+            (Some(_), None) => None,
+        };
+
+        match target {
+            Some(target) => {
+                let target = Regex::new(format!("^(?:{})$", target));
+                if target.try_compile().is_err() {
+                    return Vec::new();
+                }
+                synthesize(&|pos| target.is_match(pos))
+            }
+            None => synthesize(&|pos| regex.is_match(pos)),
+        }
     }
+}
+
+fn is_special_pos(pos: &str) -> bool {
+    matches!(pos, "" | "UNKNOWN" | "SENT_START" | "SENT_END")
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -66,27 +157,35 @@ pub struct Match {
 }
 
 impl Match {
-    fn apply(&self, sentence: &MatchSentence, graph: &MatchGraph) -> Option<String> {
-        let text = graph.by_id(self.id).text(sentence);
+    /// The texts this match stands for: the matched text, or the synthesized forms (none if nothing
+    /// could be synthesized, several for e.g. "hubiera" and "hubiese").
+    fn apply(&self, sentence: &MatchSentence, graph: &MatchGraph) -> Vec<String> {
+        let group = graph.by_id(self.id);
+        let text = group.text(sentence);
+        let original = text;
 
-        let mut text = if let Some(replacer) = &self.pos_replacer {
-            replacer.apply(text, sentence)?
-        } else {
-            text.to_string()
+        let texts = match (&self.pos_replacer, group.tokens(sentence).next()) {
+            (Some(replacer), Some(token)) => replacer.apply(token, sentence.tagger()),
+            _ => vec![text.to_string()],
         };
 
-        text = if let Some((regex, replacement)) = &self.regex_replacer {
-            regex.replace_all(&text, replacement)
-        } else {
-            text
-        };
-
-        // TODO: maybe return a vector here and propagate accordingly
-        Some(self.conversion.convert(&text))
+        texts
+            .into_iter()
+            .map(|text| {
+                let text = if let Some((regex, replacement)) = &self.regex_replacer {
+                    regex.replace_all(&text, replacement)
+                } else {
+                    text
+                };
+                self.conversion.convert(&text, original)
+            })
+            .collect()
     }
 
+    /// Whether the case is set by the conversion. [Conversion::Preserve] only adds uppercase where
+    /// the matched text has it, so the suggestion is still capitalized at the start of a sentence.
     fn has_conversion(&self) -> bool {
-        !matches!(self.conversion, Conversion::Nop)
+        !matches!(self.conversion, Conversion::Nop | Conversion::Preserve)
     }
 }
 
@@ -104,30 +203,76 @@ pub struct Synthesizer {
 }
 
 impl Synthesizer {
+    /// The suggestions: one for each combination of the forms of the matches (usually one).
     pub fn apply(
         &self,
         sentence: &MatchSentence,
         graph: &MatchGraph,
         start: GraphId,
         _end: GraphId,
-    ) -> Option<String> {
-        let mut output = Vec::new();
+    ) -> Vec<String> {
+        let mut outputs = vec![String::new()];
 
+        for part in &self.parts {
+            match part {
+                SynthesizerPart::Text(t) => outputs.iter_mut().for_each(|x| x.push_str(t)),
+                SynthesizerPart::Match(m) => {
+                    let texts = m.apply(sentence, graph);
+                    outputs = outputs
+                        .iter()
+                        .flat_map(|x| texts.iter().map(move |text| format!("{}{}", x, text)))
+                        .collect();
+                }
+            }
+        }
+
+        outputs
+            .iter()
+            .map(|x| self.finish(x, sentence, graph, start))
+            .collect()
+    }
+
+    /// The text of a message: the forms of a match with several are listed with commas, a match
+    /// without any keeps the matched text.
+    pub fn apply_message(
+        &self,
+        sentence: &MatchSentence,
+        graph: &MatchGraph,
+        start: GraphId,
+        _end: GraphId,
+    ) -> String {
+        let mut output = String::new();
+
+        for part in &self.parts {
+            match part {
+                SynthesizerPart::Text(t) => output.push_str(t),
+                SynthesizerPart::Match(m) => {
+                    let texts = m.apply(sentence, graph);
+                    if texts.is_empty() {
+                        output.push_str(graph.by_id(m.id).text(sentence));
+                    } else {
+                        output.push_str(&texts.join(", "));
+                    }
+                }
+            }
+        }
+
+        self.finish(&output, sentence, graph, start)
+    }
+
+    fn finish(
+        &self,
+        output: &str,
+        sentence: &MatchSentence,
+        graph: &MatchGraph,
+        start: GraphId,
+    ) -> String {
         let starts_with_conversion = match &self.parts[..] {
             [SynthesizerPart::Match(m), ..] => m.has_conversion(),
             _ => false,
         };
 
-        for part in &self.parts {
-            match part {
-                SynthesizerPart::Text(t) => output.push(t.clone()),
-                SynthesizerPart::Match(m) => {
-                    output.push(m.apply(sentence, graph)?);
-                }
-            }
-        }
-
-        let suggestion = utils::normalize_whitespace(&output.join(""));
+        let suggestion = utils::normalize_whitespace(output);
 
         // if the suggestion does not start with a case conversion match, make it title case if:
         // * at sentence start
@@ -149,11 +294,9 @@ impl Synthesizer {
                 .unwrap_or(false);
 
         if make_uppercase {
-            Some(utils::apply_to_first(&suggestion, |x| {
-                x.to_uppercase().collect()
-            }))
+            utils::apply_to_first(&suggestion, |x| x.to_uppercase().collect())
         } else {
-            Some(suggestion)
+            suggestion
         }
     }
 }

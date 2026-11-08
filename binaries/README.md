@@ -4,16 +4,27 @@ The upstream binaries (LanguageTool v5.2) are distributed via Github Releases. A
 
 ## Spanish binaries of this fork (`es/`)
 
-`es/es_tokenizer.bin.gz` and `es/es_rules.bin.gz` are compiled from LanguageTool 6.6
-(`grammar.xml` + `style.xml`, `disambiguation.xml`, the `spanish-pos-dict` dictionary) with the
-build tooling of this fork. `scripts/download_es.sh` installs them into `storage/`. To rebuild them:
+`es/es_tokenizer.bin.gz` and `es/es_rules.bin.gz` are compiled from LanguageTool 6.8
+(`grammar.xml` + `style.xml`, `disambiguation.xml`, the `spanish-pos-dict` 2.5 dictionary) with the
+build tooling of this fork. `scripts/download_es.sh` installs them into `storage/`. To rebuild them
+from the LanguageTool Docker image (`erikvl87/languagetool`, which also provides Java):
 
 ```bash
-# LanguageTool 6.6 standalone, unpacked in $LT (https://languagetool.org/download/)
-unzip $LT/libs/spanish-pos-dict.jar -d posdict
-python build/make_build_dir.py --lt_dir=$LT --lang_code=es \
-    --tag_dict_path=posdict/org/languagetool/resource/es/es-ES.dict \
-    --tag_info_path=posdict/org/languagetool/resource/es/es-ES.info --out_dir=data/es
+# LanguageTool 6.8 out of the container, a venv for the build script, java from the image;
+# absolute paths, since data/ is mounted at the same path inside the container
+D=$PWD/data
+mkdir -p $D/bin && docker cp languagetool:/LanguageTool $D/LanguageTool-6.8
+python3 -m venv $D/venv && $D/venv/bin/pip install lxml wordfreq chardet
+cat > $D/bin/java <<SH
+#!/bin/sh
+exec docker run --rm -u "\$(id -u):\$(id -g)" -v "$D:$D" --entrypoint java erikvl87/languagetool "\$@"
+SH
+chmod +x $D/bin/java
+unzip -q $D/LanguageTool-6.8/libs/spanish-pos-dict.jar -d $D/posdict
+(cd build && PATH=$D/bin:$PATH ../data/venv/bin/python make_build_dir.py \
+    --lt_dir=$D/LanguageTool-6.8 --lang_code=es \
+    --tag_dict_path=$D/posdict/org/languagetool/resource/es/es-ES.dict \
+    --tag_info_path=$D/posdict/org/languagetool/resource/es/es-ES.info --out_dir=$D/es)
 cargo build --release -p nlprule --features "bin compile" --bins
 RUST_LOG=warn ./target/release/compile --build-dir data/es \
     --tokenizer-out storage/es_tokenizer.bin --rules-out storage/es_rules.bin
@@ -21,12 +32,14 @@ RUST_LOG=warn ./target/release/compile --build-dir data/es \
 ./target/release/test -t storage/es_tokenizer.bin -r storage/es_rules.bin
 ```
 
-Compiling takes about 12 minutes. Results: 698 disambiguation rules (all pass their examples),
-1179 grammar rules (1162 pass all their examples). sha256 of the uncompressed files:
+With a standalone LanguageTool (and Java) instead, pass its directory as `--lt_dir`. The first
+compilation takes about 15 minutes, almost all of it building `data/es/regex_cache.bin`; later ones
+take about a minute. Results: 706 disambiguation rules (all pass their examples), 1410 grammar rules
+(1391 pass all their examples). sha256 of the uncompressed files:
 
 ```
-864e432941379f557775df22cdc8f7c8d460d336d6cef4e04a0a258f507aee3c  es_tokenizer.bin
-a63e318b33db49368f81ee960fa2887995a50897681e9244b617aa97b0b0a40f  es_rules.bin
+ffbd15d10337d578396b9fa24a60c93cacd8b4323632b2d1cd487adec634de4f  es_tokenizer.bin
+27d91dd70894be418e4e20d97368ac6975831f85313e7c6974a19e11b70ff6d9  es_rules.bin
 ```
 
 `es/es_replace.txt` is LanguageTool's list of simple replacements for Spanish

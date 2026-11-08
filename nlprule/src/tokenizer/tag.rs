@@ -4,6 +4,7 @@ use crate::{types::*, utils::parallelism::MaybeParallelRefIterator};
 use bimap::BiMap;
 use fst::{Automaton, IntoStreamer, Map, Streamer};
 use log::error;
+use once_cell::sync::OnceCell;
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
@@ -328,6 +329,7 @@ impl From<TaggerFields> for Tagger {
             tag_store: data.tag_store,
             word_store,
             lang_options: data.lang_options,
+            lemma_forms: OnceCell::new(),
         }
     }
 }
@@ -508,6 +510,134 @@ impl WordTags {
     }
 }
 
+/// The inflected forms of each lemma (the reverse of [WordTags]), for synthesis.
+///
+/// The form IDs of each lemma are sorted and stored as varint-encoded differences. Word IDs follow
+/// the alphabetical order of the words and the forms of a lemma mostly share its beginning, so
+/// nearly all differences take one byte: ~4.5 MB for Spanish instead of ~14 MB as `u32`s.
+#[derive(Default, Clone)]
+pub(crate) struct LemmaForms {
+    /// IDs of the words which are the lemma of at least one form, sorted.
+    lemmas: Vec<u32>,
+    /// The forms of `lemmas[i]` are encoded in `data[offsets[i]..offsets[i + 1]]`.
+    offsets: Vec<u32>,
+    data: Vec<u8>,
+}
+
+impl LemmaForms {
+    fn new(tags: &WordTags, n_words: usize) -> Self {
+        // the lemmas, as a bitset over word IDs; `ranks[b]` is the number of lemmas before block `b`
+        let mut is_lemma = vec![0u64; n_words / 64 + 1];
+        for (_, pairs) in tags.iter() {
+            for (lemma, _) in pairs {
+                let i = lemma.0 as usize;
+                is_lemma[i / 64] |= 1 << (i % 64);
+            }
+        }
+        let mut ranks = Vec::with_capacity(is_lemma.len());
+        let mut total = 0u32;
+        for block in &is_lemma {
+            ranks.push(total);
+            total += block.count_ones();
+        }
+        let index = |lemma: WordIdInt| {
+            let i = lemma.0 as usize;
+            let below = is_lemma[i / 64] & ((1u64 << (i % 64)) - 1);
+            (ranks[i / 64] + below.count_ones()) as usize
+        };
+        let mut lemmas = Vec::with_capacity(total as usize);
+        lemmas.extend(
+            (0..is_lemma.len() * 64)
+                .filter(|i| is_lemma[i / 64] & (1 << (i % 64)) != 0)
+                .map(|i| i as u32),
+        );
+
+        // forms are visited in ID order, so a lemma sees its forms in ascending order and a form
+        // with several pairs of the same lemma comes up as a repetition of the last one
+        let visit = |f: &mut dyn FnMut(usize, u32)| {
+            for (form, pairs) in tags.iter() {
+                for (lemma, _) in pairs {
+                    f(index(*lemma), form.0);
+                }
+            }
+        };
+
+        // first the encoded length of each lemma, then the bytes
+        let mut last = vec![0u32; lemmas.len()];
+        let mut lengths = vec![0u32; lemmas.len()];
+        visit(&mut |i, form| {
+            if last[i] != form {
+                lengths[i] += varint_len(form - last[i]) as u32;
+                last[i] = form;
+            }
+        });
+        let mut offsets = Vec::with_capacity(lemmas.len() + 1);
+        let mut end = 0u32;
+        offsets.push(0);
+        for length in lengths {
+            end += length;
+            offsets.push(end);
+        }
+
+        let mut data = vec![0u8; end as usize];
+        let mut cursors = offsets[..lemmas.len()].to_vec();
+        last.iter_mut().for_each(|x| *x = 0);
+        visit(&mut |i, form| {
+            if last[i] != form {
+                let mut delta = form - last[i];
+                let cursor = &mut cursors[i];
+                while delta >= 0x80 {
+                    data[*cursor as usize] = (delta as u8 & 0x7f) | 0x80;
+                    *cursor += 1;
+                    delta >>= 7;
+                }
+                data[*cursor as usize] = delta as u8;
+                *cursor += 1;
+                last[i] = form;
+            }
+        });
+
+        LemmaForms {
+            lemmas,
+            offsets,
+            data,
+        }
+    }
+
+    /// The forms of the given lemma, in ID order.
+    fn get(&self, lemma: WordIdInt) -> impl Iterator<Item = WordIdInt> + '_ {
+        let bytes = match self.lemmas.binary_search(&lemma.0) {
+            Ok(i) => &self.data[self.offsets[i] as usize..self.offsets[i + 1] as usize],
+            Err(_) => &[],
+        };
+        let mut bytes = bytes.iter();
+        let mut form = 0u32;
+        std::iter::from_fn(move || {
+            let mut delta = 0u32;
+            let mut shift = 0;
+            loop {
+                let byte = *bytes.next()?;
+                delta |= ((byte & 0x7f) as u32) << shift;
+                if byte & 0x80 == 0 {
+                    break;
+                }
+                shift += 7;
+            }
+            form += delta;
+            Some(WordIdInt(form))
+        })
+    }
+}
+
+fn varint_len(mut value: u32) -> usize {
+    let mut len = 1;
+    while value >= 0x80 {
+        value >>= 7;
+        len += 1;
+    }
+    len
+}
+
 pub(crate) enum AddLower {
     Always,
     IfEmpty,
@@ -643,6 +773,8 @@ pub struct Tagger {
     pub(crate) tag_store: BiMap<String, PosIdInt>,
     pub(crate) word_store: WordStore,
     pub(crate) lang_options: TaggerLangOptions,
+    /// Built on the first synthesis (not serialized).
+    pub(crate) lemma_forms: OnceCell<LemmaForms>,
 }
 
 impl Tagger {
@@ -697,6 +829,56 @@ impl Tagger {
     /// Whether the word with the given value in [Tagger::word_fst] is an inflected form (has tags).
     pub(crate) fn is_form_id(&self, value: u64) -> bool {
         !self.tags.get(&WordIdInt(value as u32)).is_empty()
+    }
+
+    /// The inflected forms of `lemma` whose POS tag satisfies `pos`, in byte order: the forms of
+    /// "haber" with a tag matching `VAII3S0` are `["había"]`. Like the synthesizer of LanguageTool,
+    /// but over the tagger dictionary. Empty if `lemma` is not a known lemma.
+    ///
+    /// The first call builds an index of the forms of each lemma (see [Tagger::prepare_synthesis]).
+    pub fn synthesize<'a>(
+        &'a self,
+        lemma: &str,
+        mut pos: impl FnMut(&str) -> bool,
+    ) -> Vec<&'a str> {
+        let lemma_id = match self.word_store.get_by_left(lemma) {
+            Some(id) => id,
+            None => return Vec::new(),
+        };
+
+        // `pos` is called once per distinct tag
+        let mut accepted: Vec<Option<bool>> = Vec::new();
+        let mut accepts = |pos_id: PosIdInt| {
+            let i = pos_id.0 as usize;
+            if i >= accepted.len() {
+                accepted.resize(i + 1, None);
+            }
+            *accepted[i].get_or_insert_with(|| pos(self.str_for_pos_id(&pos_id)))
+        };
+
+        self.lemma_forms()
+            .get(lemma_id)
+            .filter(|form| {
+                self.tags
+                    .get(form)
+                    .iter()
+                    .any(|(lemma, pos_id)| *lemma == lemma_id && accepts(*pos_id))
+            })
+            .map(|form| self.str_for_word_id(&form))
+            .collect()
+    }
+
+    /// Builds the index used by [Tagger::synthesize] now instead of on its first call. It takes about
+    /// 4.5 MB for Spanish and is built in a fraction of the load time; servers call this after
+    /// loading, so the first request is not slower and the memory freed while building it can be
+    /// returned to the OS together with the rest.
+    pub fn prepare_synthesis(&self) {
+        self.lemma_forms();
+    }
+
+    fn lemma_forms(&self) -> &LemmaForms {
+        self.lemma_forms
+            .get_or_init(|| LemmaForms::new(&self.tags, self.word_store.len()))
     }
 
     /// Directly looks up the given word in the `tags` map and returns

@@ -10,7 +10,7 @@ Trabajo en la rama `claude/zealous-davinci-5xtggo` (sin PR todavía).
 ## Puesta en marcha
 
 ```bash
-scripts/download_es.sh                     # binarios del fork (LanguageTool 6.6) -> storage/
+scripts/download_es.sh                     # binarios del fork (LanguageTool 6.8) -> storage/
 cargo build --release -p nlprule-server
 cargo build --release -p nlprule --features bin --bins
 ./target/release/nlprule-server -t storage/es_tokenizer.bin -r storage/es_rules.bin   # :8011
@@ -36,18 +36,20 @@ emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el -f ert-run-tests-ba
 **Pasa el banco antes y después de tocar reglas, el compilador o el autocompletado.** Tras una
 mejora intencionada: `--save bench/es/baseline.json`.
 
-Estado actual (LanguageTool 6.8 en Docker como referencia; mismos resultados que 6.6): fork 38/56
-errores, LanguageTool 48/56, 0/20 falsos positivos, autocompletado 12/12. Sin el corrector ortográfico:
-32/56; sin las reglas nativas: 26/56; con los binarios 5.2: 17/56. Para clasificar lo que falta en
-«XML»/«Java», pasar `--lt-rules` con la carpeta de `grammar.xml` y `style.xml` de LanguageTool
-(en Docker: `docker cp languagetool:/LanguageTool/org/languagetool/rules/es/grammar.xml .`).
-Memoria de `nlprule-server`: ~165 MiB (LanguageTool en Docker: ~750 MiB); carga en ~1,5 s.
+Estado actual (binarios de LanguageTool 6.8, referencia LanguageTool 6.8 en Docker): fork 45/56
+errores, LanguageTool 48/56, 0/20 falsos positivos, autocompletado 12/12. Evolución: binarios 5.2, 17/56;
+binarios 6.6, 26/56; reglas nativas, 32/56; corrector ortográfico, 38/56; síntesis, 45/56. Faltan
+`AGREEMENT_DET_GN` y `CONCORDANCIAS_ATRIBUTO` (filtro Java `AdvancedSynthesizerFilter`) y
+`AGREEMENT_POSTPONED_ADJ` (`PostponedAdjectiveConcordanceFilter`). Para clasificar lo que falta en
+«XML»/«Java», pasar `--lt-rules data/LanguageTool-6.8/org/languagetool/rules/es`.
+Memoria de `nlprule-server`: ~175 MiB (LanguageTool en Docker: ~750 MiB); carga en ~1,7-2 s.
 
 ## Mapa del código
 
 | Ruta | Qué es |
 |---|---|
-| `nlprule/src/tokenizer/tag.rs` | Tagger: `WordStore` (FST palabra -> id del binario + un buffer id -> palabra), `WordTags` (pares lema/etiqueta en un vector plano), `words_with_prefix`, `is_known_form` |
+| `nlprule/src/tokenizer/tag.rs` | Tagger: `WordStore` (FST palabra -> id del binario + un buffer id -> palabra), `WordTags` (pares lema/etiqueta en un vector plano), `LemmaForms` (formas de cada lema, para `synthesize`), `words_with_prefix`, `is_known_form` |
+| `nlprule/src/rule/grammar.rs` | sugerencias de las reglas: `Match` (con `PosReplacer`: síntesis de `postag`/`postag_replace`, como `MatchState` de LanguageTool), `Synthesizer` (una sugerencia por combinación de formas), `Conversion`; tests en `tests/synth_es.rs` |
 | `nlprule/src/tokenizer/sentencizer.rs` | segmentación en frases con las reglas SRX del binario (sustituye a `srx::Rules`, que cortaba mal) |
 | `nlprule/src/native.rs` | reglas en Rust de las que LanguageTool tiene en Java (¿¡, mayúscula inicial, repetición, espacios, `replace.txt`); tests en `tests/native_es.rs` con lo que da LanguageTool |
 | `nlprule/src/spell.rs` | corrector ortográfico sobre el FST del tagger (el mismo diccionario que usa LanguageTool), con los ajustes de `es-ES.info`; tests en `tests/spell_es.rs` con las sugerencias de LanguageTool |
@@ -64,15 +66,21 @@ Memoria de `nlprule-server`: ~165 MiB (LanguageTool en Docker: ~750 MiB); carga 
 
 ## Recompilar el español desde LanguageTool
 
-Instrucciones completas en `binaries/README.md`. Resumen: LanguageTool 6.6 standalone en `$LT`,
-`unzip $LT/libs/spanish-pos-dict.jar`, `make_build_dir.py` (pip: lxml, wordfreq, chardet),
-`compile`, luego `test_disambiguation`, `test` y el banco. **La compilación tarda ~12 min**
-(el paso de reglas es el lento); lánzala en segundo plano.
+Instrucciones completas en `binaries/README.md`. Todo vive en `data/` (fuera de git, sobrevive a los
+reinicios): `data/LanguageTool-6.8` (copiado del contenedor), `data/venv` (lxml, wordfreq, chardet sin
+versión fija), `data/bin/java` (Java del contenedor), `data/es` (directorio de compilación, con
+`regex_cache.bin`). Ya está preparado: basta `compile`, luego `test_disambiguation`, `test` y el banco.
+**La primera compilación tarda ~15 min** (construye `regex_cache.bin`); con la caché, ~1 min. Para
+probar sin tocar `storage/`, compilar a otra carpeta de `data/` y arrancar el servidor en otro puerto
+(copiando al lado los `es_*.txt` de `storage/`).
 
 Para decidir qué reglas desactivar: clasificar los fallos de `test` (RUST_LOG=warn) en «no detecta»
-(inofensivo, se mantiene), «falso positivo» y «otra sugerencia». Solo los falsos positivos van a
-`configs/es/rules.json`. Los `ignore_ids` van por índice: al cambiar de versión de LanguageTool,
-revisar la lista entera.
+(inofensivo, se mantiene), «falso positivo» y «otra sugerencia» (a menudo solo el span). Van a
+`configs/es/rules.json` las reglas con falsos positivos en más del 10 % de sus ejemplos correctos; las
+demás se quedan si en texto real coinciden con LanguageTool (comparar los avisos nuevos de cada regla con
+los de LanguageTool sobre un corpus). Quedan con algún falso positivo `AGREEMENT_ADJ_NOUN/4`,
+`SUBJUNTIVO_FUTURO/2` y `SUBJUNTIVO_PASADO/1` (≤4 %). Los `ignore_ids` van por índice: al cambiar de
+versión de LanguageTool, comparar las subreglas de la lista con las de la versión anterior.
 
 ## Trampas encontradas (no repetir)
 
@@ -107,6 +115,23 @@ revisar la lista entera.
 - Para cambios que no deben alterar resultados (optimizaciones): volcar tokens, lemas, etiquetas,
   sugerencias y autocompletado de un corpus antes y después y comparar byte a byte; el banco solo
   mide calidad sobre 75 frases.
+- Cada token lleva lecturas especiales (etiqueta `""`, `UNKNOWN`, `SENT_END`) con la propia forma como
+  lema. La síntesis y la unificación las ignoran; una excepción negada sobre el lema (`<exception
+  inflected="yes" negate="yes">`) sí las ve y anula el token (por eso `ERAR/4` no detecta).
+- Unificación como LanguageTool: solo cuentan las lecturas que encajan con el token del patrón (en
+  `<and>`, con el primero). El compilador envuelve cada token de un `<and>` en su propio `AndAtom`
+  (`AndAtom::group`) para que `Atom::reading_matcher` lo reconozca.
+- LanguageTool desactiva en su nivel por defecto las reglas `picky` y no avisa de las de
+  `min_prev_matches` hasta la n-ésima vez; el compilador las deja desactivadas (`enabled = false`).
+- `postag_replace` implica `postag_regexp` aunque no lo ponga (`DESTORNILLAR_RISA`, comprobado contra
+  LanguageTool).
+- Variantes nuevas en enums serializados (p. ej. `Conversion::Preserve`) al final: el código nuevo lee los
+  binarios viejos, pero un binario viejo de `nlprule-server` no lee las reglas nuevas («invalid value:
+  integer `5`»). Recompilar el servidor además de los bins de `nlprule`.
+- `cargo build -p nlprule` también compila los bins: tras un `git stash` + build, `target/release/compile`
+  es el de HEAD.
+- `make_build_dir.py` con la cuña de Java en Docker: rutas absolutas y sin `..` (`build/../data` no existe
+  dentro del contenedor). Las versiones fijadas en `build/requirements.txt` no compilan con Python 3.12.
 
 ## Roadmap
 
@@ -114,24 +139,25 @@ Hecho: autocompletado (prefijo + concordancia + frecuencias opcionales + validac
 integración con corfu, banco de pruebas, reglas de LanguageTool 6.6, tagger compacto sobre el FST
 (~730 -> ~165 MiB, carga 2,7 -> 1,5 s), reglas nativas (signos de apertura, repetición, mayúscula
 inicial, espacios con coma/punto/paréntesis, espacios dobles, `ES_SIMPLE_REPLACE`), segmentación
-corregida, corrector ortográfico (`MORFOLOGIK_RULE_ES`) con las frecuencias del diccionario.
+corregida, corrector ortográfico (`MORFOLOGIK_RULE_ES`) con las frecuencias del diccionario, binarios
+de LanguageTool 6.8, síntesis de formas (232 reglas más), unificación y reglas `picky` como LanguageTool.
 
 Siguiente, por impacto:
 
-1. **Síntesis de formas** (`postag_replace` / `postag` en `<match>`, 224 reglas; error
-   «postag, postag_regex, postag_replace and text in `match` are not implemented» en
-   `parse_structure.rs::parse_match`). Hace falta un índice lema+etiqueta -> forma (se puede
-   construir en compilación a partir de `tags/output.dump` y guardarlo en el binario de reglas, o
-   derivarlo del tagger). Desbloquea haber impersonal, «Han habido», concordancia de determinante
-   (4 errores del banco).
+1. **Filtros Java** (`<filter>`, 174 reglas; «rules with filter are not implemented»). Primero
+   `AdvancedSynthesizerFilter` (10 reglas, usa `Tagger::synthesize`: `AGREEMENT_DET_GN`,
+   `CONCORDANCIAS_ATRIBUTO`, 2 errores del banco), luego `ConfusionCheckFilter` (57),
+   `FindSuggestionsFilter` (41) y `PostponedAdjectiveConcordanceFilter` (1 error del banco). Hay que
+   guardar el filtro en `Rule`: es un struct serializado, así que cambia el formato del binario de
+   reglas (se publica junto con el código) o hay que encajarlo en un campo existente.
 2. **Frecuencias por lectura** para el autocompletado: el diccionario da una clase por entrada
    (lema + etiqueta); guardarlas por forma y categoría (p. ej. claves `pueblo/N`, `pueblo/V`) y usar la
    de la lectura que encaja con el contexto. Ya hay frecuencias por forma (`es_freq.txt`, misma licencia
    que los binarios), usadas por el corrector.
 3. **Diccionario personal** para el corrector (términos técnicos, nombres propios): en documentos
    técnicos casi todos los avisos que quedan son palabras inglesas, nombres y siglas.
-4. Filtros Java más usados (173 reglas): `ConfusionCheckFilter`, `FindSuggestionsFilter`,
-   `AdvancedSynthesizerFilter` (depende de 1), `PostponedAdjectiveConcordanceFilter`.
+4. Restos del compilador: `<match>` con `postag_replace` dentro de `<token>` (7), `include_skipped` (2),
+   excepciones negadas sobre el lema (ver trampas).
 5. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
 6. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
 

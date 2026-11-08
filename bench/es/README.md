@@ -51,9 +51,11 @@ python3 bench/es/run.py --lt-rules <carpeta rules/es> --save bench/es/baseline.j
 ```
 
 La línea base actual (`baseline.json`) es la del fork con los binarios compilados desde
-LanguageTool 6.6, medida contra LanguageTool 6.6: el fork detecta 26 de 56 errores (54 % de lo que
-detecta LanguageTool). `baseline-lt5.2.json` guarda la de los binarios originales (LanguageTool 5.2):
-17 de 56 (35 %). Con otra versión de LanguageTool sus resultados pueden cambiar; vuelve a guardarla
+LanguageTool 6.8 (con síntesis de formas, reglas nativas y corrector ortográfico), medida contra
+LanguageTool 6.8: el fork detecta 45 de 56 errores (94 % de lo que detecta LanguageTool), sin falsos
+positivos. Evolución: binarios de LanguageTool 6.6, 26/56; reglas nativas, 32/56; corrector
+ortográfico, 38/56; síntesis, 45/56. `baseline-lt5.2.json` guarda la de los binarios originales
+(LanguageTool 5.2): 17 de 56 (35 %). Con otra versión de LanguageTool sus resultados pueden cambiar; vuelve a guardarla
 para comparar.
 
 El corpus refleja la norma académica tal como la entendemos; algunas frases son discutibles

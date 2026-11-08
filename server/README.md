@@ -21,6 +21,14 @@ El corrector ortográfico (`MORFOLOGIK_RULE_ES`) usa el diccionario del tokenize
 binario de reglas, `es_spelling.txt`, `es_prohibit.txt` y `es_ignore.txt` (las listas de LanguageTool) y
 `es_freq.txt` para ordenar las sugerencias. El autocompletado solo ordena por frecuencia con `--freq`.
 
+Las reglas que proponen otra forma de una palabra («Habían» → «Había», «Los niño» → «Los niños»)
+sintetizan sobre el diccionario del tokenizer, con un índice de las formas de cada lema que el servidor
+construye al arrancar (~4,5 MB y ~0,1 s para el español).
+
+Como LanguageTool en su nivel por defecto, las reglas «picky» (p. ej. `GUION_LARGO`,
+`COMILLAS_TIPOGRAFICAS`) y las de repeticiones de estilo con `min_prev_matches` (`REP_*`) están
+desactivadas: el servidor no tiene nivel «picky» ni cuenta las repeticiones en el texto.
+
 El puerto por defecto es 8011 para poder convivir con LanguageTool en el 8010.
 
 ## Endpoints

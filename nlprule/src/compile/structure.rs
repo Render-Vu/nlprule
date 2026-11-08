@@ -169,6 +169,7 @@ mod preprocess {
                         name: parent.attribute("name").unwrap().to_owned(),
                         kind: parent.attribute("type").map(|x| x.to_owned()),
                         default: parent.attribute("default").map(|x| x.to_owned()),
+                        tags: parent.attribute("tags").map(|x| x.to_owned()),
                     })
                 } else {
                     None
@@ -186,6 +187,8 @@ pub struct Group {
     pub name: String,
     pub default: Option<String>,
     pub n: usize,
+    pub tags: Option<String>,
+    pub min_prev_matches: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -194,6 +197,7 @@ pub struct Category {
     pub name: String,
     pub kind: Option<String>,
     pub default: Option<String>,
+    pub tags: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -671,6 +675,9 @@ macro_rules! flatten_group {
             default: $rulegroup.default,
             name: $rulegroup.name,
             n: 0,
+            // set by `read_rules` for grammar rule groups
+            tags: None,
+            min_prev_matches: None,
         };
 
         $rulegroup
@@ -720,10 +727,20 @@ pub fn read_rules<P: AsRef<std::path::Path>>(
                     RuleContainer::Rule(rule) => {
                         vec![Ok((rule, None, category))]
                     }
-                    RuleContainer::RuleGroup(rule_group) => flatten_group!(rule_group, category)
-                        .into_iter()
-                        .map(Ok)
-                        .collect(),
+                    RuleContainer::RuleGroup(rule_group) => {
+                        let tags = rule_group.tags.clone();
+                        let min_prev_matches = rule_group.min_prev_matches.clone();
+                        flatten_group!(rule_group, category)
+                            .into_iter()
+                            .map(|(rule, mut group, category)| {
+                                if let Some(group) = &mut group {
+                                    group.tags = tags.clone();
+                                    group.min_prev_matches = min_prev_matches.clone();
+                                }
+                                Ok((rule, group, category))
+                            })
+                            .collect()
+                    }
                     RuleContainer::Unification(unification) => {
                         unifications.push(unification);
 

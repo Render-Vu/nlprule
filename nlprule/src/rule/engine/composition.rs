@@ -241,6 +241,30 @@ pub mod concrete {
     }
 }
 
+impl Atom {
+    /// The lemma / POS matcher (and its case sensitivity) a reading of a token must satisfy to take
+    /// part in unification. As in LanguageTool, these are the conditions of the token itself without
+    /// its exceptions and, in an `<and>` group, those of its first token: in "Art + Nom/Adj" with
+    /// `<and><token postag="N.*"/><token postag="AQ.*"/></and>`, only the noun readings of the second
+    /// token must agree with the article. `None` if the token has no such conditions (all readings).
+    ///
+    /// The compiler wraps each token of an `<and>` group in its own [AndAtom], so an [AndAtom] whose
+    /// first atom is an [AndAtom] is a group.
+    pub(crate) fn reading_matcher(&self) -> Option<(&WordDataMatcher, bool)> {
+        match self {
+            Atom::WordDataAtom(atom) => Some((&atom.matcher, atom.case_sensitive)),
+            Atom::AndAtom(and) => match and.atoms.first() {
+                Some(first @ Atom::AndAtom(_)) => first.reading_matcher(),
+                _ => and.atoms.iter().find_map(|atom| match atom {
+                    Atom::WordDataAtom(atom) => Some((&atom.matcher, atom.case_sensitive)),
+                    _ => None,
+                }),
+            },
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, Default, Clone)]
 pub struct TrueAtom {}
 
