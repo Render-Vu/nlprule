@@ -38,12 +38,13 @@ mejora intencionada: `--save bench/es/baseline.json`.
 
 Estado actual (LanguageTool 6.6 como referencia): fork 26/56 errores, LanguageTool 48/56,
 cobertura 54 %, 0/20 falsos positivos, autocompletado 12/12. Con los binarios 5.2: 17/56 (35 %).
+Memoria de `nlprule-server`: ~165 MiB (LanguageTool en Docker: ~750 MiB); carga en ~1,5 s.
 
 ## Mapa del código
 
 | Ruta | Qué es |
 |---|---|
-| `nlprule/src/tokenizer/tag.rs` | Tagger. `word_fst` (no serializado) + `words_with_prefix`, `is_known_form` |
+| `nlprule/src/tokenizer/tag.rs` | Tagger: `WordStore` (FST palabra -> id del binario + un buffer id -> palabra), `WordTags` (pares lema/etiqueta en un vector plano), `words_with_prefix`, `is_known_form` |
 | `nlprule/src/complete/` | Autocompletado: `mod.rs` (Completer, ranking), `context.rs` (reglas EAGLES de concordancia), `freq.rs` (frecuencias en FST) |
 | `nlprule/src/bin/complete.rs` | CLI de autocompletado |
 | `server/` | `nlprule-server`: `/v2/check` compatible con LanguageTool, `/complete`, `/rules`, `/health` |
@@ -80,11 +81,19 @@ revisar la lista entera.
 - Emacs en batch sin `LANG=C.UTF-8` decodifica mal los `--eval` con tildes.
 - Los offsets de `/v2/check` son UTF-16 (como LanguageTool); `/complete` devuelve caracteres.
 - `pkill -f <patrón>` dentro de un `bash -c` se mata a sí mismo; usar `pgrep` + `kill`.
+- La serialización no es determinista (`BiMap` con hash aleatorio en `tag_store`): dos escrituras del
+  mismo tokenizer difieren en bytes. Comparar binarios por comportamiento, no con `cmp`.
+- glibc retiene la memoria temporal de la carga (~20-30 MB); el servidor llama a `malloc_trim`
+  después de cargar. Para medir memoria, mirar el RSS tras cargar, no el pico.
+- Para cambios que no deben alterar resultados (optimizaciones): volcar tokens, lemas, etiquetas,
+  sugerencias y autocompletado de un corpus antes y después y comparar byte a byte; el banco solo
+  mide calidad sobre 75 frases.
 
 ## Roadmap
 
 Hecho: autocompletado (prefijo + concordancia + frecuencias opcionales + validación), servidor,
-integración con corfu, banco de pruebas, reglas de LanguageTool 6.6.
+integración con corfu, banco de pruebas, reglas de LanguageTool 6.6, tagger compacto sobre el FST
+(~730 -> ~165 MiB, carga 2,7 -> 1,5 s).
 
 Siguiente, por impacto:
 
@@ -96,16 +105,14 @@ Siguiente, por impacto:
    (4 errores del banco).
 2. **Frecuencias reales** para el autocompletado (pregunta abierta: fuente y licencia; p. ej.
    FrequencyWords/OpenSubtitles). Es lo que más se nota al usarlo.
-3. **Carga directa del FST** (no expandir a BiMap): carga < 1 s y menos memoria; ahora que el
-   formato de reglas está estabilizado.
-4. **Corrector ortográfico** sobre el diccionario (3,69 M formas): cubriría `MORFOLOGIK_RULE_ES`
+3. **Corrector ortográfico** sobre el diccionario (3,69 M formas): cubriría `MORFOLOGIK_RULE_ES`
    (6 errores del banco: fuistes, interezante, exámen…).
-5. **Reglas propias / portar reglas Java** sencillas: signos de apertura (¿ ¡), repetición de
+4. **Reglas propias / portar reglas Java** sencillas: signos de apertura (¿ ¡), repetición de
    palabra, mayúscula inicial, espacio antes de coma, `ES_SIMPLE_REPLACE` (replace.txt).
-6. Filtros Java más usados (173 reglas): `ConfusionCheckFilter`, `FindSuggestionsFilter`,
+5. Filtros Java más usados (173 reglas): `ConfusionCheckFilter`, `FindSuggestionsFilter`,
    `AdvancedSynthesizerFilter` (depende de 1), `PostponedAdjectiveConcordanceFilter`.
-7. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
-8. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
+6. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
+7. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
 
 Pendiente de decisión: licencias de distribución (código MIT/Apache, binarios LGPL-2.1, lista de
 frecuencias), y si abrir PR de la rama.
