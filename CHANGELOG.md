@@ -23,9 +23,19 @@
   (LanguageTool's `replace.txt`, in `binaries/es/es_replace.txt`). `nlprule-server` applies them for Spanish
   (`--replace`, default `es_replace.txt` next to the rules binary). Benchmark detection 26/56 -> 32/56
   (coverage of LanguageTool 54 % -> 67 %), no false positives.
+- Spell checking (`nlprule::spell`, rule `MORFOLOGIK_RULE_ES` of `nlprule::native`) over the tagger dictionary,
+  which is the dictionary LanguageTool's Spanish speller uses, plus its `spelling.txt`, `prohibit.txt` and
+  `ignore.txt`. Suggestions follow the speller settings of `es-ES.info` (case, diacritics and b/v, y/i, g/j
+  are free, replacement pairs like ll/y, edit distance 1 then 2) and are ranked by the frequency classes of
+  the dictionary (`binaries/es/es_freq.txt.gz`, made with `build/dict_frequencies.py`); for most words checked
+  they are LanguageTool's, in the same order. Not reported: words where another rule reports something, file
+  names, versions and inline code, abbreviations, single letters. Benchmark detection 32/56 -> 38/56, no false
+  positives. `nlprule-server` loads the lists and the frequencies from next to the rules binary.
 
 ## Fixes
 
+- Completion: the boost of a grammatical cue (imperfect subjunctive after "si") now always wins over
+  frequency; with frequencies "si nosotros escrib" ranked "escribimos" first.
 - Sentence segmentation: srx 0.1.4 took the first capture group of `before_break(after_break)` as the break
   position, so the many LanguageTool SRX rules with groups in `before_break` applied at the wrong position:
   abbreviations ("Sr.", "núm.", "aprox.", "p. ej.") and an ellipsis followed by lowercase split sentences,

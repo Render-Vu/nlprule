@@ -48,14 +48,23 @@ for lang in "${LANGS[@]}"; do
     fi
     mv "$DIR/$file.tmp" "$DIR/$file"
   done
-  # simple replacements for the native rules (LanguageTool replace.txt), only in this fork
-  replace="$ROOT/binaries/$lang/${lang}_replace.txt"
-  if [ "$UPSTREAM" -eq 0 ] && [ -f "$replace" ]; then
-    if [ -f "$DIR/${lang}_replace.txt" ] && [ "$FORCE" -eq 0 ]; then
-      echo "ya existe: storage/${lang}_replace.txt (usa --force para sustituirlo)"
-    else
-      echo "copiando ${lang}_replace.txt desde binaries/$lang/"
-      cp "$replace" "$DIR/${lang}_replace.txt"
+  # data of the native rules, only in this fork: simple replacements (LanguageTool replace.txt), the word
+  # lists of the speller (spelling.txt, prohibit.txt, ignore.txt) and the frequencies of the dictionary
+  [ "$UPSTREAM" -eq 1 ] && continue
+  for name in replace spelling prohibit ignore freq; do
+    file="${lang}_${name}.txt"
+    src="$ROOT/binaries/$lang/$file"
+    [ -f "$src" ] || [ -f "$src.gz" ] || continue
+    if [ -f "$DIR/$file" ] && [ "$FORCE" -eq 0 ]; then
+      echo "ya existe: storage/$file (usa --force para sustituirlo)"
+      continue
     fi
-  fi
+    echo "copiando $file desde binaries/$lang/"
+    if [ -f "$src.gz" ]; then
+      gunzip -c "$src.gz" > "$DIR/$file.tmp"
+    else
+      cp "$src" "$DIR/$file.tmp"
+    fi
+    mv "$DIR/$file.tmp" "$DIR/$file"
+  done
 done

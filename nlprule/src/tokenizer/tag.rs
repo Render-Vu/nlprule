@@ -689,6 +689,16 @@ impl Tagger {
         self.get_raw(word).len() > 0
     }
 
+    /// The FST mapping each known word (and lemma) to its ID, for searches over the dictionary.
+    pub(crate) fn word_fst(&self) -> &Map<Vec<u8>> {
+        self.word_store.fst()
+    }
+
+    /// Whether the word with the given value in [Tagger::word_fst] is an inflected form (has tags).
+    pub(crate) fn is_form_id(&self, value: u64) -> bool {
+        !self.tags.get(&WordIdInt(value as u32)).is_empty()
+    }
+
     /// Directly looks up the given word in the `tags` map and returns
     /// corresponding [WordData].
     fn get_raw(&self, word: &str) -> RawTagIter {

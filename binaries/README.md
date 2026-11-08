@@ -33,3 +33,9 @@ a63e318b33db49368f81ee960fa2887995a50897681e9244b617aa97b0b0a40f  es_rules.bin
 (`org/languagetool/rules/es/replace.txt`, LanguageTool 6.8, LGPLv2.1), used by the
 `ES_SIMPLE_REPLACE_SIMPLE` rule of `nlprule::native`. `nlprule-server` loads it from
 `storage/es_replace.txt` (next to the rules binary) or from `--replace`.
+
+`es/es_spelling.txt`, `es/es_prohibit.txt` and `es/es_ignore.txt` are the word lists of LanguageTool's
+Spanish speller (`org/languagetool/resource/es/hunspell/`, LanguageTool 6.8, LGPLv2.1), used by
+`nlprule::spell`. `es/es_freq.txt.gz` has the frequency classes of the forms of the `spanish-pos-dict` 2.5
+dictionary (LGPLv2.1, as the binaries), as `form 2^class` lines for the forms above the lowest class, made
+with `build/dict_frequencies.py` (see its docstring). `scripts/download_es.sh` installs all of them.

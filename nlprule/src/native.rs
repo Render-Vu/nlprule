@@ -3,11 +3,13 @@
 //!
 //! Only Spanish is supported. Rule IDs, categories, messages and exceptions follow LanguageTool, so clients
 //! can disable the rules in the same way. They are not serialized: [NativeRules] is built in code, with an
-//! optional list of simple replacements in the format of LanguageTool's `replace.txt`.
+//! optional list of simple replacements in the format of LanguageTool's `replace.txt` and an optional
+//! [Speller] (`MORFOLOGIK_RULE_ES`).
 
 use crate::{
+    spell::Speller,
     types::{Position, Sentence, Span, Suggestion, Token},
-    Tokenizer,
+    Rules, Tokenizer,
 };
 use std::{
     collections::HashMap,
@@ -17,6 +19,9 @@ use std::{
 /// The ID of the simple replacement rule. Each suggestion carries `ES_SIMPLE_REPLACE_SIMPLE_<WORD>`
 /// as ID, as in LanguageTool; this prefix designates all of them.
 pub const SIMPLE_REPLACE_ID: &str = "ES_SIMPLE_REPLACE_SIMPLE";
+
+/// The ID of the spelling rule.
+pub const SPELLING_ID: &str = "MORFOLOGIK_RULE_ES";
 
 /// Words which LanguageTool does not report when repeated (`SpanishWordRepeatRule`), e.g. "no no".
 const REPEAT_EXCEPTIONS: &[&str] = &[
@@ -101,6 +106,7 @@ fn match_case(word: &str, replacement: &str) -> String {
 pub struct NativeRules {
     /// Lowercase word -> replacements, from `replace.txt`.
     replacements: HashMap<String, Vec<String>>,
+    speller: Option<Speller>,
 }
 
 impl NativeRules {
@@ -137,6 +143,12 @@ impl NativeRules {
         Ok(self)
     }
 
+    /// Adds the spelling rule (`MORFOLOGIK_RULE_ES`).
+    pub fn with_speller(mut self, speller: Speller) -> Self {
+        self.speller = Some(speller);
+        self
+    }
+
     /// The number of words with simple replacements.
     pub fn n_replacements(&self) -> usize {
         self.replacements.len()
@@ -154,6 +166,9 @@ impl NativeRules {
         if !self.replacements.is_empty() {
             ids.push(SIMPLE_REPLACE_ID);
         }
+        if self.speller.is_some() {
+            ids.push(SPELLING_ID);
+        }
         ids
     }
 
@@ -167,6 +182,22 @@ impl NativeRules {
         comma_parenthesis_whitespace(sentence, &mut output);
         whitespace(sentence, &mut output);
         self.simple_replace(sentence, &mut output);
+        let spelling = self.spelling(sentence);
+        add_spelling(&mut output, spelling);
+
+        output.sort_by_key(|suggestion| suggestion.span().char().start);
+        output
+    }
+
+    /// Checks the sentence with the XML `rules` and these rules. Suggestions are sorted by position, those of the
+    /// XML rules first at the same position. As in LanguageTool, a misspelling is not reported where another rule
+    /// reports something.
+    pub fn apply_with(&self, sentence: &Sentence, rules: &Rules) -> Vec<Suggestion> {
+        let mut output = rules.apply(sentence);
+        let (spelling, other): (Vec<Suggestion>, Vec<Suggestion>) =
+            self.apply(sentence).into_iter().partition(is_spelling);
+        output.extend(other);
+        add_spelling(&mut output, spelling);
 
         output.sort_by_key(|suggestion| suggestion.span().char().start);
         output
@@ -177,6 +208,39 @@ impl NativeRules {
         tokenizer
             .pipe(text)
             .flat_map(|sentence| self.apply(&sentence))
+            .collect()
+    }
+
+    /// `MORFOLOGIK_RULE_ES`: words which are not in the dictionary.
+    fn spelling(&self, sentence: &Sentence) -> Vec<Suggestion> {
+        let speller = match &self.speller {
+            Some(speller) => speller,
+            None => return Vec::new(),
+        };
+        let tagger = sentence.tagger();
+
+        let tokens = sentence.tokens();
+
+        tokens
+            .iter()
+            .enumerate()
+            .filter(|(i, token)| {
+                // single letters which are not words are initials, abbreviations or variables
+                text(token).chars().nth(1).is_some()
+                    && !is_abbreviation(tokens, *i)
+                    && !is_in_code_like_chunk(sentence, token)
+                    && speller.is_misspelled(tagger, text(token))
+            })
+            .map(|(_, token)| {
+                suggestion(
+                    "TYPOS",
+                    SPELLING_ID,
+                    "Se ha encontrado un posible error ortográfico.",
+                    token.span().start(),
+                    token.span().end(),
+                    speller.suggest(tagger, text(token)),
+                )
+            })
             .collect()
     }
 
@@ -206,6 +270,59 @@ impl NativeRules {
                     replacements,
                 ));
             }
+        }
+    }
+}
+
+/// Whether the token is followed by a period which does not end the sentence ("p. ej. los", "el núm. de"): the
+/// SRX rules of the segmentation do not break after abbreviations, so this marks them.
+fn is_abbreviation(tokens: &[Token], i: usize) -> bool {
+    match (tokens.get(i + 1), tokens.get(i + 2)) {
+        (Some(period), Some(_)) => text(period) == "." && !period.has_space_before(),
+        _ => false,
+    }
+}
+
+/// Whether the token is part of a run of non-space characters with more than words in it, like a file name
+/// (`README.md`, `chip/libc.c`), a version (`v0.3`) or inline code (`` `toml` ``): the tokenizer splits these, but
+/// their parts are not words to spell check. Punctuation at the start or end of the run does not count.
+fn is_in_code_like_chunk(sentence: &Sentence, token: &Token) -> bool {
+    let text = sentence.text();
+    let offset = sentence.span().byte().start;
+    let (start, end) = (
+        token.span().byte().start - offset,
+        token.span().byte().end - offset,
+    );
+    let chunk_start = text[..start]
+        .char_indices()
+        .rev()
+        .find(|(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    let chunk_end = text[end..]
+        .find(char::is_whitespace)
+        .map_or(text.len(), |i| end + i);
+
+    text[chunk_start..chunk_end]
+        .trim_start_matches(|c: char| "¿¡«\"“‘'([".contains(c))
+        .trim_end_matches(|c: char| ".,;:!?»\"”’')]…".contains(c))
+        .chars()
+        .any(|c| !(c.is_alphabetic() || matches!(c, '-' | '\'' | '’' | '·')))
+}
+
+fn is_spelling(suggestion: &Suggestion) -> bool {
+    suggestion.source().split('/').nth(1) == Some(SPELLING_ID)
+}
+
+/// Adds the `spelling` suggestions which do not overlap any suggestion in `output`.
+fn add_spelling(output: &mut Vec<Suggestion>, spelling: Vec<Suggestion>) {
+    for misspelling in spelling {
+        let span = misspelling.span().char();
+        let overlaps = output.iter().any(|other| {
+            let other = other.span().char();
+            other.start < span.end && span.start < other.end
+        });
+        if !overlaps {
+            output.push(misspelling);
         }
     }
 }

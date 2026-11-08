@@ -10,6 +10,7 @@ use log::{error, info};
 use nlprule::{
     complete::{Completer, CompletionOptions, Frequencies},
     native::NativeRules,
+    spell::Speller,
     Rules, Tokenizer,
 };
 use serde_json::{json, Value};
@@ -22,13 +23,18 @@ pub struct State {
     pub rules: Rules,
     /// Rules implemented in Rust (only for Spanish).
     pub native: Option<NativeRules>,
-    pub frequencies: Option<Frequencies>,
+    pub frequencies: Option<Arc<Frequencies>>,
     pub language: String,
 }
 
 /// The native rules for the language, with the simple replacements from `replace` if given, otherwise
 /// from `<lang>_replace.txt` next to the rules binary if it exists.
-fn load_native(language: &str, rules_path: &str, replace: Option<&str>) -> Option<NativeRules> {
+fn load_native(
+    language: &str,
+    rules_path: &str,
+    replace: Option<&str>,
+    frequencies: Option<Arc<Frequencies>>,
+) -> Option<NativeRules> {
     if language != "es" {
         return None;
     }
@@ -54,7 +60,29 @@ fn load_native(language: &str, rules_path: &str, replace: Option<&str>) -> Optio
         );
     }
 
-    Some(native)
+    // spelling: the tagger dictionary plus LanguageTool's word lists next to the rules binary, if they exist
+    let mut speller = Speller::new();
+    for (kind, name) in [
+        ("accepted", "spelling"),
+        ("prohibited", "prohibit"),
+        ("ignored", "ignore"),
+    ] {
+        let path = Path::new(rules_path).with_file_name(format!("{}_{}.txt", language, name));
+        if let Ok(file) = File::open(&path) {
+            let reader = BufReader::new(file);
+            speller = match kind {
+                "accepted" => speller.with_accepted(reader),
+                "prohibited" => speller.with_prohibited(reader),
+                _ => speller.with_ignored(reader),
+            }
+            .unwrap_or_else(|e| panic!("can read {}: {}", path.display(), e));
+        }
+    }
+    if let Some(frequencies) = frequencies {
+        speller = speller.with_frequencies(frequencies);
+    }
+
+    Some(native.with_speller(speller))
 }
 
 type Params = HashMap<String, String>;
@@ -144,7 +172,7 @@ fn complete(state: &State, params: &Params) -> Result<Value, HttpError> {
 
     let mut completer = Completer::new(&state.tokenizer).with_rules(&state.rules);
     if let Some(freq) = &state.frequencies {
-        completer = completer.with_frequencies(freq);
+        completer = completer.with_frequencies(freq.as_ref());
     }
 
     serde_json::to_value(completer.complete(&text, &options))
@@ -315,6 +343,22 @@ fn main() {
         .expect("--threads must be a number");
 
     let start = Instant::now();
+    // completion ranks by frequency only with --freq: the frequencies of the dictionary are per form, so e.g.
+    // "Yo pue" would rank "pueblo" (a frequent noun, and a rare form of "poblar") above "puedo". Spelling
+    // suggestions use --freq or <lang>_freq.txt next to the rules binary.
+    let load_freq =
+        |path: &Path| Arc::new(Frequencies::from_path(path).expect("can load frequencies"));
+    let frequencies = matches
+        .value_of("freq")
+        .map(|path| load_freq(Path::new(path)));
+    let default_freq =
+        Path::new(value("rules")).with_file_name(format!("{}_freq.txt", value("language")));
+    let spelling_frequencies = match &frequencies {
+        Some(frequencies) => Some(Arc::clone(frequencies)),
+        None if default_freq.exists() => Some(load_freq(&default_freq)),
+        None => None,
+    };
+
     let state = Arc::new(State {
         tokenizer: Tokenizer::new(value("tokenizer")).expect("can load tokenizer"),
         rules: Rules::new(value("rules")).expect("can load rules"),
@@ -322,10 +366,9 @@ fn main() {
             value("language"),
             value("rules"),
             matches.value_of("replace"),
+            spelling_frequencies,
         ),
-        frequencies: matches
-            .value_of("freq")
-            .map(|path| Frequencies::from_path(path).expect("can load frequencies")),
+        frequencies,
         language: value("language").to_string(),
     });
     release_free_memory();

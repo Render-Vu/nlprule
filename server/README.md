@@ -17,6 +17,10 @@ identificadores que LanguageTool. Las sustituciones simples se leen de `--replac
 `es_replace.txt` junto al binario de reglas (`scripts/download_es.sh` lo instala). Se desactivan con
 `disabledRules` como en LanguageTool; `ES_SIMPLE_REPLACE_SIMPLE` desactiva todas las sustituciones.
 
+El corrector ortográfico (`MORFOLOGIK_RULE_ES`) usa el diccionario del tokenizer y, si existen junto al
+binario de reglas, `es_spelling.txt`, `es_prohibit.txt` y `es_ignore.txt` (las listas de LanguageTool) y
+`es_freq.txt` para ordenar las sugerencias. El autocompletado solo ordena por frecuencia con `--freq`.
+
 El puerto por defecto es 8011 para poder convivir con LanguageTool en el 8010.
 
 ## Endpoints

@@ -29,8 +29,10 @@ use crate::{utils, Rules, Tokenizer};
 use serde::Serialize;
 use std::collections::HashMap;
 
-/// Score boost for candidates matching a boosted pattern (e.g. imperfect subjunctive after "si").
-const BOOST_WEIGHT: f32 = 3.0;
+/// Score boost for candidates matching a boosted pattern (e.g. imperfect subjunctive after "si"). Larger than
+/// any log frequency (ln 2^22 ≈ 15 for the most frequent word), so the grammatical cue always wins over frequency:
+/// with frequencies, "si nosotros escrib" would otherwise rank "escribimos" above "escribiéramos".
+const BOOST_WEIGHT: f32 = 100.0;
 
 /// Options for [Completer::complete].
 #[derive(Debug, Clone)]

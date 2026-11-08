@@ -181,12 +181,10 @@ pub fn check(state: &State, params: &HashMap<String, String>) -> Result<Value, S
     let mut matches = Vec::new();
 
     for sentence in state.tokenizer.pipe(&input.plain) {
-        let mut suggestions = state.rules.apply(&sentence);
-        if let Some(native) = &state.native {
-            suggestions.extend(native.apply(&sentence));
-            // stable: at the same position, suggestions of the XML rules come first
-            suggestions.sort_by_key(|s| s.span().char().start);
-        }
+        let suggestions = match &state.native {
+            Some(native) => native.apply_with(&sentence, &state.rules),
+            None => state.rules.apply(&sentence),
+        };
 
         for suggestion in &suggestions {
             let source = suggestion.source();
