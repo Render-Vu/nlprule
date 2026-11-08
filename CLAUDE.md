@@ -36,8 +36,11 @@ emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el -f ert-run-tests-ba
 **Pasa el banco antes y después de tocar reglas, el compilador o el autocompletado.** Tras una
 mejora intencionada: `--save bench/es/baseline.json`.
 
-Estado actual (LanguageTool 6.6 como referencia): fork 26/56 errores, LanguageTool 48/56,
-cobertura 54 %, 0/20 falsos positivos, autocompletado 12/12. Con los binarios 5.2: 17/56 (35 %).
+Estado actual (LanguageTool 6.8 en Docker como referencia; mismos resultados que 6.6): fork 32/56
+errores, LanguageTool 48/56, cobertura 67 %, 0/20 falsos positivos, autocompletado 12/12. Sin las
+reglas nativas: 26/56 (54 %); con los binarios 5.2: 17/56 (35 %). Para clasificar lo que falta en
+«XML»/«Java», pasar `--lt-rules` con la carpeta de `grammar.xml` y `style.xml` de LanguageTool
+(en Docker: `docker cp languagetool:/LanguageTool/org/languagetool/rules/es/grammar.xml .`).
 Memoria de `nlprule-server`: ~165 MiB (LanguageTool en Docker: ~750 MiB); carga en ~1,5 s.
 
 ## Mapa del código
@@ -46,6 +49,7 @@ Memoria de `nlprule-server`: ~165 MiB (LanguageTool en Docker: ~750 MiB); carga 
 |---|---|
 | `nlprule/src/tokenizer/tag.rs` | Tagger: `WordStore` (FST palabra -> id del binario + un buffer id -> palabra), `WordTags` (pares lema/etiqueta en un vector plano), `words_with_prefix`, `is_known_form` |
 | `nlprule/src/tokenizer/sentencizer.rs` | segmentación en frases con las reglas SRX del binario (sustituye a `srx::Rules`, que cortaba mal) |
+| `nlprule/src/native.rs` | reglas en Rust de las que LanguageTool tiene en Java (¿¡, mayúscula inicial, repetición, espacios, `replace.txt`); tests en `tests/native_es.rs` con lo que da LanguageTool |
 | `nlprule/src/complete/` | Autocompletado: `mod.rs` (Completer, ranking), `context.rs` (reglas EAGLES de concordancia), `freq.rs` (frecuencias en FST) |
 | `nlprule/src/bin/complete.rs` | CLI de autocompletado |
 | `server/` | `nlprule-server`: `/v2/check` compatible con LanguageTool, `/complete`, `/rules`, `/health` |
@@ -54,7 +58,7 @@ Memoria de `nlprule-server`: ~165 MiB (LanguageTool en Docker: ~750 MiB); carga 
 | `build/make_build_dir.py` | extrae de LanguageTool el directorio de compilación (`data/es`, fuera de git) |
 | `nlprule/src/compile/` | compilador XML -> binarios (`structure.rs`, `parse_structure.rs`, `impls.rs`) |
 | `nlprule/configs/es/` | opciones por idioma: `tagger.json` (extra_tags), `tokenizer.json` (`skip_unsupported`, ignore_ids), `rules.json` (ignore_ids) |
-| `binaries/es/` | binarios del fork comprimidos (LGPL), con instrucciones para regenerarlos en `binaries/README.md` |
+| `binaries/es/` | binarios del fork comprimidos (LGPL), con instrucciones para regenerarlos en `binaries/README.md`; `es_replace.txt` (de LanguageTool 6.8) para `ES_SIMPLE_REPLACE_SIMPLE` |
 
 ## Recompilar el español desde LanguageTool
 
@@ -90,6 +94,9 @@ revisar la lista entera.
   `before_break` (abreviaturas, «...») las reglas caen en otra posición. `Sentencizer` corta en el grupo
   de `after_break`. Las pruebas de las reglas tratan cada ejemplo como una frase y no lo detectan:
   para la segmentación, comparar con el campo `sentence` de los avisos de LanguageTool.
+- LanguageTool descarta los avisos que se solapan con otro de más prioridad (p. ej. `ES_QUESTION_MARK`
+  bajo `INCORRECT_SPACES`, `UPPERCASE_SENTENCE_START` bajo `MORFOLOGIK_RULE_ES`); el servidor no. Al
+  comparar una regla con LanguageTool, mirar si el aviso que falta está tapado por otro.
 - Para cambios que no deben alterar resultados (optimizaciones): volcar tokens, lemas, etiquetas,
   sugerencias y autocompletado de un corpus antes y después y comparar byte a byte; el banco solo
   mide calidad sobre 75 frases.
@@ -98,7 +105,9 @@ revisar la lista entera.
 
 Hecho: autocompletado (prefijo + concordancia + frecuencias opcionales + validación), servidor,
 integración con corfu, banco de pruebas, reglas de LanguageTool 6.6, tagger compacto sobre el FST
-(~730 -> ~165 MiB, carga 2,7 -> 1,5 s).
+(~730 -> ~165 MiB, carga 2,7 -> 1,5 s), reglas nativas (signos de apertura, repetición, mayúscula
+inicial, espacios con coma/punto/paréntesis, espacios dobles, `ES_SIMPLE_REPLACE`), segmentación
+corregida.
 
 Siguiente, por impacto:
 
@@ -112,12 +121,10 @@ Siguiente, por impacto:
    FrequencyWords/OpenSubtitles). Es lo que más se nota al usarlo.
 3. **Corrector ortográfico** sobre el diccionario (3,69 M formas): cubriría `MORFOLOGIK_RULE_ES`
    (6 errores del banco: fuistes, interezante, exámen…).
-4. **Reglas propias / portar reglas Java** sencillas: signos de apertura (¿ ¡), repetición de
-   palabra, mayúscula inicial, espacio antes de coma, `ES_SIMPLE_REPLACE` (replace.txt).
-5. Filtros Java más usados (173 reglas): `ConfusionCheckFilter`, `FindSuggestionsFilter`,
+4. Filtros Java más usados (173 reglas): `ConfusionCheckFilter`, `FindSuggestionsFilter`,
    `AdvancedSynthesizerFilter` (depende de 1), `PostponedAdjectiveConcordanceFilter`.
-6. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
-7. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
+5. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
+6. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
 
 Pendiente de decisión: licencias de distribución (código MIT/Apache, binarios LGPL-2.1, lista de
 frecuencias), y si abrir PR de la rama.

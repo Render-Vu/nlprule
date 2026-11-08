@@ -9,18 +9,52 @@ use clap::{Arg, Command};
 use log::{error, info};
 use nlprule::{
     complete::{Completer, CompletionOptions, Frequencies},
+    native::NativeRules,
     Rules, Tokenizer,
 };
 use serde_json::{json, Value};
-use std::{collections::HashMap, io::Read, sync::Arc, time::Instant};
+use std::{collections::HashMap, fs::File, io::BufReader, path::Path, sync::Arc, time::Instant};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 /// The loaded resources, shared by all worker threads.
 pub struct State {
     pub tokenizer: Tokenizer,
     pub rules: Rules,
+    /// Rules implemented in Rust (only for Spanish).
+    pub native: Option<NativeRules>,
     pub frequencies: Option<Frequencies>,
     pub language: String,
+}
+
+/// The native rules for the language, with the simple replacements from `replace` if given, otherwise
+/// from `<lang>_replace.txt` next to the rules binary if it exists.
+fn load_native(language: &str, rules_path: &str, replace: Option<&str>) -> Option<NativeRules> {
+    if language != "es" {
+        return None;
+    }
+
+    let default_path = Path::new(rules_path).with_file_name(format!("{}_replace.txt", language));
+    let path = match replace {
+        Some(path) => Some(Path::new(path).to_path_buf()),
+        None if default_path.exists() => Some(default_path),
+        None => None,
+    };
+
+    let mut native = NativeRules::spanish();
+    if let Some(path) = path {
+        let file = File::open(&path)
+            .unwrap_or_else(|e| panic!("can open replacements {}: {}", path.display(), e));
+        native = native
+            .with_replacements(BufReader::new(file))
+            .unwrap_or_else(|e| panic!("can read replacements {}: {}", path.display(), e));
+        info!(
+            "{} simple replacements from {}",
+            native.n_replacements(),
+            path.display()
+        );
+    }
+
+    Some(native)
 }
 
 type Params = HashMap<String, String>;
@@ -138,6 +172,9 @@ fn route(state: &State, request: &mut Request) -> Result<Value, HttpError> {
                     full.split('/').nth(1).unwrap_or(&full).to_string()
                 })
                 .collect();
+            if let Some(native) = &state.native {
+                ids.extend(native.rule_ids().into_iter().map(str::to_string));
+            }
             ids.sort();
             ids.dedup();
             Ok(json!({ "count": ids.len(), "rules": ids }))
@@ -247,6 +284,10 @@ fn main() {
                 .default_value("es")
                 .help("Language code of the binaries."),
         )
+        .arg(Arg::new("replace").long("replace").takes_value(true).help(
+            "Simple replacements for the native rules (LanguageTool replace.txt). \
+                     Default: <lang>_replace.txt next to the rules binary, if it exists.",
+        ))
         .arg(
             Arg::new("host")
                 .long("host")
@@ -277,6 +318,11 @@ fn main() {
     let state = Arc::new(State {
         tokenizer: Tokenizer::new(value("tokenizer")).expect("can load tokenizer"),
         rules: Rules::new(value("rules")).expect("can load rules"),
+        native: load_native(
+            value("language"),
+            value("rules"),
+            matches.value_of("replace"),
+        ),
         frequencies: matches
             .value_of("freq")
             .map(|path| Frequencies::from_path(path).expect("can load frequencies")),

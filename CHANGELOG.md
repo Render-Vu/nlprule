@@ -8,7 +8,7 @@
 - `Tagger::words_with_prefix` and `Tagger::is_known_form`.
 - `complete` CLI (`--features bin`) and the `nlprule-server` crate (LanguageTool-compatible `/v2/check` and `/complete`).
 - `scripts/download_es.sh` to fetch the Spanish binaries.
-- `bench/es`: quality benchmark against LanguageTool over the same `/v2/check` API (76 sentences,
+- `bench/es`: quality benchmark against LanguageTool over the same `/v2/check` API (75 sentences,
   12 completion cases), with a saved baseline and regression exit code. `nlprule-server` gets `/rules`.
 - Spanish binaries compiled from LanguageTool 6.6 in `binaries/es/` (installed by `scripts/download_es.sh`):
   698 disambiguation rules, 1179 grammar rules; benchmark detection 17/56 -> 26/56 (coverage of LanguageTool
@@ -17,6 +17,12 @@
   disambiguation rules). The `compile`, `test`, `test_disambiguation` and `run` bins build again.
 - `emacs/nlprule-complete.el`: a `completion-at-point` function and minor mode for corfu (or any capf frontend)
   backed by `/complete`, keeping the server ranking, re-querying while typing, with ERT tests.
+- `nlprule::native`: Spanish rules implemented in Rust for checks LanguageTool codes in Java, with
+  LanguageTool's IDs, categories, messages and exceptions: `ES_QUESTION_MARK`, `UPPERCASE_SENTENCE_START`,
+  `SPANISH_WORD_REPEAT_RULE`, `COMMA_PARENTHESIS_WHITESPACE`, `WHITESPACE_RULE` and `ES_SIMPLE_REPLACE_SIMPLE`
+  (LanguageTool's `replace.txt`, in `binaries/es/es_replace.txt`). `nlprule-server` applies them for Spanish
+  (`--replace`, default `es_replace.txt` next to the rules binary). Benchmark detection 26/56 -> 32/56
+  (coverage of LanguageTool 54 % -> 67 %), no false positives.
 
 ## Fixes
 

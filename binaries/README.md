@@ -28,3 +28,8 @@ Compiling takes about 12 minutes. Results: 698 disambiguation rules (all pass th
 864e432941379f557775df22cdc8f7c8d460d336d6cef4e04a0a258f507aee3c  es_tokenizer.bin
 a63e318b33db49368f81ee960fa2887995a50897681e9244b617aa97b0b0a40f  es_rules.bin
 ```
+
+`es/es_replace.txt` is LanguageTool's list of simple replacements for Spanish
+(`org/languagetool/rules/es/replace.txt`, LanguageTool 6.8, LGPLv2.1), used by the
+`ES_SIMPLE_REPLACE_SIMPLE` rule of `nlprule::native`. `nlprule-server` loads it from
+`storage/es_replace.txt` (next to the rules binary) or from `--replace`.

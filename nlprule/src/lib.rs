@@ -75,6 +75,7 @@ use thiserror::Error;
 pub mod compile;
 pub mod complete;
 mod filter;
+pub mod native;
 pub mod rule;
 pub mod rules;
 pub mod tokenizer;

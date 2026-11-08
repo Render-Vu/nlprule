@@ -48,4 +48,14 @@ for lang in "${LANGS[@]}"; do
     fi
     mv "$DIR/$file.tmp" "$DIR/$file"
   done
+  # simple replacements for the native rules (LanguageTool replace.txt), only in this fork
+  replace="$ROOT/binaries/$lang/${lang}_replace.txt"
+  if [ "$UPSTREAM" -eq 0 ] && [ -f "$replace" ]; then
+    if [ -f "$DIR/${lang}_replace.txt" ] && [ "$FORCE" -eq 0 ]; then
+      echo "ya existe: storage/${lang}_replace.txt (usa --force para sustituirlo)"
+    else
+      echo "copiando ${lang}_replace.txt desde binaries/$lang/"
+      cp "$replace" "$DIR/${lang}_replace.txt"
+    fi
+  fi
 done

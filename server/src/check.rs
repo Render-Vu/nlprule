@@ -5,6 +5,7 @@
 //! `disabledCategories`. Offsets and lengths are in UTF-16 code units like in LanguageTool.
 
 use crate::State;
+use nlprule::native::SIMPLE_REPLACE_ID;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -130,6 +131,14 @@ fn split_list(params: &HashMap<String, String>, name: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Whether the rule `id` (with the full `source`) is disabled by the entry `disabled` of `disabledRules`.
+/// As in LanguageTool, `ES_SIMPLE_REPLACE_SIMPLE` disables all `ES_SIMPLE_REPLACE_SIMPLE_<WORD>` rules.
+fn is_disabled(disabled: &str, id: &str, source: &str) -> bool {
+    disabled == id
+        || disabled == source
+        || (disabled == SIMPLE_REPLACE_ID && id.starts_with(SIMPLE_REPLACE_ID))
+}
+
 /// Splits an nlprule source like `GRAMMAR/WAS_BEEN/1` into category, rule id and sub id.
 fn split_source(source: &str) -> (&str, &str, &str) {
     let mut parts = source.splitn(3, '/');
@@ -172,11 +181,18 @@ pub fn check(state: &State, params: &HashMap<String, String>) -> Result<Value, S
     let mut matches = Vec::new();
 
     for sentence in state.tokenizer.pipe(&input.plain) {
-        for suggestion in state.rules.apply(&sentence) {
+        let mut suggestions = state.rules.apply(&sentence);
+        if let Some(native) = &state.native {
+            suggestions.extend(native.apply(&sentence));
+            // stable: at the same position, suggestions of the XML rules come first
+            suggestions.sort_by_key(|s| s.span().char().start);
+        }
+
+        for suggestion in &suggestions {
             let source = suggestion.source();
             let (category, id, sub_id) = split_source(source);
 
-            if disabled_rules.iter().any(|r| r == id || r == source)
+            if disabled_rules.iter().any(|r| is_disabled(r, id, source))
                 || disabled_categories.iter().any(|c| c == category)
             {
                 continue;
@@ -284,5 +300,20 @@ mod tests {
             ("GRAMMAR", "WAS_BEEN", "1")
         );
         assert_eq!(split_source("TYPOS"), ("TYPOS", "TYPOS", ""));
+    }
+
+    #[test]
+    fn disables_rules() {
+        let source = "TYPOS/ES_SIMPLE_REPLACE_SIMPLE_ANDÉ/0";
+        let id = "ES_SIMPLE_REPLACE_SIMPLE_ANDÉ";
+        assert!(is_disabled("ES_SIMPLE_REPLACE_SIMPLE_ANDÉ", id, source));
+        assert!(is_disabled("ES_SIMPLE_REPLACE_SIMPLE", id, source));
+        assert!(is_disabled(source, id, source));
+        assert!(!is_disabled("ES_SIMPLE_REPLACE", id, source));
+        assert!(!is_disabled(
+            "ES_SIMPLE_REPLACE_SIMPLE",
+            "ESTA_TILDE",
+            "DIACRITICS/ESTA_TILDE/22"
+        ));
     }
 }
