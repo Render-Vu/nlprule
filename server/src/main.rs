@@ -4,17 +4,26 @@
 //! - `/complete`: grammar-aware word completion.
 
 mod check;
+mod dictionary;
 
 use clap::{Arg, Command};
+use dictionary::DictionaryFiles;
 use log::{error, info};
 use nlprule::{
     complete::{Completer, CompletionOptions, Frequencies},
     native::NativeRules,
-    spell::Speller,
+    spell::{PersonalDictionary, Speller},
     Rules, Tokenizer,
 };
 use serde_json::{json, Value};
-use std::{collections::HashMap, fs::File, io::BufReader, path::Path, sync::Arc, time::Instant};
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::BufReader,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Instant,
+};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 /// The loaded resources, shared by all worker threads.
@@ -24,6 +33,8 @@ pub struct State {
     /// Rules implemented in Rust (only for Spanish).
     pub native: Option<NativeRules>,
     pub frequencies: Option<Arc<Frequencies>>,
+    /// The user's words for the spell checker (`--dictionary`).
+    pub dictionary: Option<DictionaryFiles>,
     pub language: String,
 }
 
@@ -34,6 +45,7 @@ fn load_native(
     rules_path: &str,
     replace: Option<&str>,
     frequencies: Option<Arc<Frequencies>>,
+    personal: Option<PersonalDictionary>,
 ) -> Option<NativeRules> {
     if language != "es" {
         return None;
@@ -80,6 +92,9 @@ fn load_native(
     }
     if let Some(frequencies) = frequencies {
         speller = speller.with_frequencies(frequencies);
+    }
+    if let Some(personal) = personal {
+        speller = speller.with_personal(personal);
     }
 
     Some(native.with_speller(speller))
@@ -209,7 +224,21 @@ fn route(state: &State, request: &mut Request) -> Result<Value, HttpError> {
         }
         (Method::Get, "/v2/check") | (Method::Post, "/v2/check") => {
             let params = read_params(request)?;
+            if let Some(dictionary) = &state.dictionary {
+                dictionary.refresh();
+            }
             check::check(state, &params).map_err(bad_request)
+        }
+        (Method::Get, "/v2/words") => {
+            // as LanguageTool lists the user's words (without accounts: the words of --dictionary)
+            let words = match &state.dictionary {
+                Some(dictionary) => {
+                    dictionary.refresh();
+                    dictionary.dictionary.words()
+                }
+                None => Vec::new(),
+            };
+            Ok(json!({ "words": words }))
         }
         (Method::Get, "/complete") | (Method::Post, "/complete") => {
             let params = read_params(request)?;
@@ -219,6 +248,7 @@ fn route(state: &State, request: &mut Request) -> Result<Value, HttpError> {
         | (_, "/rules")
         | (_, "/v2/languages")
         | (_, "/v2/check")
+        | (_, "/v2/words")
         | (_, "/complete") => Err(HttpError(405, "method not allowed".into())),
         _ => Err(HttpError(404, format!("not found: {}", path))),
     }
@@ -312,6 +342,17 @@ fn main() {
                 .default_value("es")
                 .help("Language code of the binaries."),
         )
+        .arg(
+            Arg::new("dictionary")
+                .long("dictionary")
+                .short('d')
+                .takes_value(true)
+                .multiple_occurrences(true)
+                .help(
+                    "Personal dictionary: words the spell checker accepts, one per line (aspell .pws files \
+                     work). Read again when it changes; it may not exist yet. Can be repeated.",
+                ),
+        )
         .arg(Arg::new("replace").long("replace").takes_value(true).help(
             "Simple replacements for the native rules (LanguageTool replace.txt). \
                      Default: <lang>_replace.txt next to the rules binary, if it exists.",
@@ -359,6 +400,13 @@ fn main() {
         None => None,
     };
 
+    let dictionary = matches
+        .values_of("dictionary")
+        .map(|paths| DictionaryFiles::new(paths.map(PathBuf::from).collect()));
+    if dictionary.is_some() && value("language") != "es" {
+        log::warn!("--dictionary is only used by the spell checker, which exists only for Spanish");
+    }
+
     let state = Arc::new(State {
         tokenizer: Tokenizer::new(value("tokenizer")).expect("can load tokenizer"),
         rules: Rules::new(value("rules")).expect("can load rules"),
@@ -367,8 +415,10 @@ fn main() {
             value("rules"),
             matches.value_of("replace"),
             spelling_frequencies,
+            dictionary.as_ref().map(|files| files.dictionary.clone()),
         ),
         frequencies,
+        dictionary,
         language: value("language").to_string(),
     });
     // the index of the forms of each lemma, for the rules which synthesize forms ("Habían" -> "Había")

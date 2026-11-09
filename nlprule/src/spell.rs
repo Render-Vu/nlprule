@@ -11,13 +11,16 @@
 //!   a known form ("llendo" -> "yendo"). Suggestions are ranked by distance, then by frequency (if [Frequencies]
 //!   are given), then alphabetically; of two candidates differing only in case, the one with the case of the word
 //!   is kept. These rules reproduce the suggestions of LanguageTool for most words checked.
+//!
+//! A [PersonalDictionary] adds the user's words: they are correct (even if prohibited) and can be suggested, and
+//! it can change while the speller is in use.
 
 use crate::{complete::Frequencies, tokenizer::tag::Tagger};
 use fst::raw::{Node, Output};
 use std::{
     collections::{HashMap, HashSet},
     io::{self, BufRead},
-    sync::Arc,
+    sync::{Arc, PoisonError, RwLock},
 };
 
 /// The maximum number of suggestions.
@@ -99,12 +102,15 @@ fn capitalize(word: &str) -> String {
     }
 }
 
-fn read_words<R: BufRead>(reader: R) -> io::Result<HashSet<String>> {
+/// Reads a word list: one word per line, `#` starts a comment, the words of multiword entries are read one by
+/// one. The header of aspell personal dictionaries (`personal_ws-1.1 es 12`) is skipped.
+pub fn read_words<R: BufRead>(reader: R) -> io::Result<HashSet<String>> {
     let mut words = HashSet::new();
-    for line in reader.lines() {
+    for (i, line) in reader.lines().enumerate() {
         let line = line?;
         let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        if line.is_empty() || line.starts_with('#') || (i == 0 && line.starts_with("personal_ws-"))
+        {
             continue;
         }
         // multiword entries accept each of their words
@@ -113,12 +119,86 @@ fn read_words<R: BufRead>(reader: R) -> io::Result<HashSet<String>> {
     Ok(words)
 }
 
+#[derive(Default)]
+struct PersonalWords {
+    words: HashSet<String>,
+    /// The words in uppercase, which are accepted too.
+    upper: HashSet<String>,
+}
+
+/// The user's words for a [Speller]. Cloning it gives a handle to the same words, so they can be changed (e.g.
+/// reloaded from a file) while the speller is in use.
+///
+/// A word in lowercase accepts the word in any case ("nlprule": "Nlprule", "NLPRULE", "NlpRule"); one with
+/// uppercase letters only as written and in uppercase ("GitHub": "GITHUB", not "github").
+#[derive(Default, Clone)]
+pub struct PersonalDictionary {
+    inner: Arc<RwLock<PersonalWords>>,
+}
+
+impl std::fmt::Debug for PersonalDictionary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PersonalDictionary")
+            .field("words", &self.len())
+            .finish()
+    }
+}
+
+impl PersonalDictionary {
+    /// An empty dictionary.
+    pub fn new() -> Self {
+        PersonalDictionary::default()
+    }
+
+    /// Replaces the words of the dictionary.
+    pub fn set_words<I: IntoIterator<Item = String>>(&self, words: I) {
+        let words: HashSet<String> = words.into_iter().collect();
+        let upper = words.iter().map(|word| word.to_uppercase()).collect();
+        // the sets are always valid, also after a panic of another thread
+        *self.inner.write().unwrap_or_else(PoisonError::into_inner) =
+            PersonalWords { words, upper };
+    }
+
+    /// The number of words.
+    pub fn len(&self) -> usize {
+        self.read().words.len()
+    }
+
+    /// Whether the dictionary has no words.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The words, sorted.
+    pub fn words(&self) -> Vec<String> {
+        let mut words: Vec<String> = self.read().words.iter().cloned().collect();
+        words.sort();
+        words
+    }
+
+    /// Whether the word is accepted, see the [type documentation](Self).
+    pub fn contains(&self, word: &str) -> bool {
+        let inner = self.read();
+        if inner.words.is_empty() {
+            return false;
+        }
+        inner.words.contains(word)
+            || inner.words.contains(&word.to_lowercase())
+            || (is_all_uppercase(word) && inner.upper.contains(word))
+    }
+
+    fn read(&self) -> std::sync::RwLockReadGuard<'_, PersonalWords> {
+        self.inner.read().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// A spell checker over the dictionary of a [Tagger], see the [module documentation](self).
 #[derive(Default, Clone)]
 pub struct Speller {
     accepted: HashSet<String>,
     prohibited: HashSet<String>,
     ignored: HashSet<String>,
+    personal: PersonalDictionary,
     frequencies: Option<Arc<Frequencies>>,
 }
 
@@ -128,6 +208,7 @@ impl std::fmt::Debug for Speller {
             .field("accepted", &self.accepted.len())
             .field("prohibited", &self.prohibited.len())
             .field("ignored", &self.ignored.len())
+            .field("personal", &self.personal.len())
             .field("frequencies", &self.frequencies.as_ref().map(|f| f.len()))
             .finish()
     }
@@ -156,6 +237,13 @@ impl Speller {
     pub fn with_ignored<R: BufRead>(mut self, reader: R) -> io::Result<Self> {
         self.ignored.extend(read_words(reader)?);
         Ok(self)
+    }
+
+    /// Uses the words of the given dictionary: they are correct and can be suggested. The speller sees later
+    /// changes of the dictionary.
+    pub fn with_personal(mut self, dictionary: PersonalDictionary) -> Self {
+        self.personal = dictionary;
+        self
     }
 
     /// Uses the given frequencies to rank suggestions.
@@ -196,6 +284,10 @@ impl Speller {
         if self.ignored.contains(word) || self.ignored.contains(&lower) {
             return false;
         }
+        // the user's words win over prohibit.txt
+        if self.personal.contains(word) {
+            return false;
+        }
         if self.prohibited.contains(word) || self.prohibited.contains(&lower) {
             return true;
         }
@@ -205,7 +297,11 @@ impl Speller {
         // compounds like "físico-químico" are correct if all their parts are
         if word.contains('-') {
             let mut parts = word.split('-').filter(|part| !part.is_empty()).peekable();
-            if parts.peek().is_some() && parts.all(|part| self.is_known_any_case(tagger, part)) {
+            if parts.peek().is_some()
+                && parts.all(|part| {
+                    self.is_known_any_case(tagger, part) || self.personal.contains(part)
+                })
+            {
                 return false;
             }
         }
@@ -288,7 +384,8 @@ impl Speller {
         };
         search.walk(fst.root(), Output::zero(), 0, &mut add);
 
-        for accepted in &self.accepted {
+        let personal = self.personal.read();
+        for accepted in self.accepted.iter().chain(&personal.words) {
             let candidate: Vec<Letter> = accepted.chars().map(Letter::new).collect();
             if let Some(distance) = edit_distance(&input, &candidate, max) {
                 add(accepted, distance);

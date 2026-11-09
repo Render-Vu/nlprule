@@ -308,11 +308,6 @@ fn is_in_code_like_chunk(sentence: &Sentence, token: &Token) -> bool {
         .any(|c| !(c.is_alphabetic() || matches!(c, '-' | '\'' | '’' | '·')))
 }
 
-fn overlaps(a: &Suggestion, b: &Suggestion) -> bool {
-    let (a, b) = (a.span().char(), b.span().char());
-    a.start < b.end && b.start < a.end
-}
-
 /// The rule group (`CATEGORY/ID`) of a source like `CATEGORY/ID/3`.
 fn rule_group(source: &str) -> &str {
     match source.match_indices('/').nth(1) {

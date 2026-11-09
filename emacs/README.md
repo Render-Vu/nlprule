@@ -118,6 +118,9 @@ WantedBy=default.target
 systemctl --user enable --now nlprule-server
 ```
 
+Para el diccionario personal del corrector, añadir `--dictionary` con el archivo de
+`ispell-personal-dictionary` (ver [server/README.md](../server/README.md#doom-emacs)).
+
 ## Tests
 
 ```bash

@@ -2,7 +2,12 @@
 //! Needs `storage/es_tokenizer.bin`, `storage/es_rules.bin` and `storage/es_freq.txt` (`scripts/download_es.sh`).
 
 use lazy_static::lazy_static;
-use nlprule::{complete::Frequencies, native::NativeRules, spell::Speller, Rules, Tokenizer};
+use nlprule::{
+    complete::Frequencies,
+    native::NativeRules,
+    spell::{read_words, PersonalDictionary, Speller},
+    Rules, Tokenizer,
+};
 use std::{fs::File, io::BufReader, sync::Arc};
 
 fn open(path: &str) -> BufReader<File> {
@@ -149,4 +154,46 @@ fn other_rules_win_over_spelling() {
         "{:?}",
         ids
     );
+}
+
+#[test]
+fn personal_dictionary() {
+    let personal = PersonalDictionary::new();
+    let speller = SPELLER.clone().with_personal(personal.clone());
+    let tagger = TOKENIZER.tagger();
+    let misspelled = |word: &str| speller.is_misspelled(tagger, word);
+
+    for word in ["nlprule", "Nlprule", "GitHub", "sólo", "nlprule-español"] {
+        assert!(misspelled(word), "{:?}", word);
+    }
+
+    // an aspell personal dictionary, as Doom Emacs writes it with `zg` (spell-fu, words in lowercase)
+    let words = read_words("personal_ws-1.1 es 3\nnlprule\nGitHub\nsólo\n".as_bytes()).unwrap();
+    // the speller sees the changes of the dictionary
+    personal.set_words(words);
+    assert_eq!(personal.words(), ["GitHub", "nlprule", "sólo"]);
+
+    // lowercase words in any case, the others as written or in uppercase; they win over prohibit.txt
+    for word in [
+        "nlprule",
+        "Nlprule",
+        "NLPRULE",
+        "NlpRule",
+        "GitHub",
+        "GITHUB",
+        "sólo",
+        "nlprule-español",
+    ] {
+        assert!(!misspelled(word), "{:?}", word);
+    }
+    assert!(misspelled("github"));
+
+    // and they are suggested
+    assert_eq!(speller.suggest(tagger, "nlprulee"), ["nlprule"]);
+    assert!(speller
+        .suggest(tagger, "GitHb")
+        .contains(&"GitHub".to_string()));
+
+    personal.set_words(Vec::new());
+    assert!(misspelled("nlprule"));
 }

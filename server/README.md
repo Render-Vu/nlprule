@@ -7,7 +7,8 @@ autocompletado con concordancia gramatical en `/complete`.
 scripts/download_es.sh
 cargo run --release -p nlprule-server -- \
   --tokenizer storage/es_tokenizer.bin --rules storage/es_rules.bin \
-  [--freq es_50k.txt] [--replace storage/es_replace.txt] [--port 8011] [--host 127.0.0.1] [--threads 4]
+  [--freq es_50k.txt] [--replace storage/es_replace.txt] [--dictionary ~/es.pws] \
+  [--port 8011] [--host 127.0.0.1] [--threads 4]
 ```
 
 Para el español, además de las reglas del binario se aplican las reglas nativas de `nlprule::native`
@@ -20,6 +21,14 @@ identificadores que LanguageTool. Las sustituciones simples se leen de `--replac
 El corrector ortográfico (`MORFOLOGIK_RULE_ES`) usa el diccionario del tokenizer y, si existen junto al
 binario de reglas, `es_spelling.txt`, `es_prohibit.txt` y `es_ignore.txt` (las listas de LanguageTool) y
 `es_freq.txt` para ordenar las sugerencias. El autocompletado solo ordena por frecuencia con `--freq`.
+
+`--dictionary` (repetible) es el diccionario personal: una palabra por línea, `#` para comentarios; sirve
+el diccionario personal de aspell (`.pws`, con su cabecera), así que el `zg` del editor vale para los dos
+correctores. Una palabra en minúsculas vale en cualquier forma («nlprule», «Nlprule», «NLPRULE»); una con
+mayúsculas, tal cual o toda en mayúsculas («GitHub», «GITHUB»). Las palabras se aceptan aunque estén en
+`es_prohibit.txt` y también se sugieren. Solo afectan a `MORFOLOGIK_RULE_ES`, como en LanguageTool. El
+servidor vuelve a leer los archivos cuando cambian (un `stat` por petición, sin reiniciar), y el archivo
+puede no existir todavía.
 
 Las reglas que proponen otra forma de una palabra («Habían» → «Había», «Los niño» → «Los niños»)
 sintetizan sobre el diccionario del tokenizer, con un índice de las formas de cada lema que el servidor
@@ -45,6 +54,7 @@ El puerto por defecto es 8011 para poder convivir con LanguageTool en el 8010.
 | `/v2/check` | GET, POST (form) | `text` o `data` (anotaciones de LanguageTool), `language` (`es`, `es-ES`, `auto`), `disabledRules`, `disabledCategories` |
 | `/complete` | GET, POST (form o JSON) | `text` (texto hasta el cursor), `cursor` (opcional, en caracteres), `limit` (10), `tag` (prefijo de etiqueta EAGLES, p. ej. `VMIP3P`), `context` (`true`), `validate` (`false`) |
 | `/v2/languages` | GET | — |
+| `/v2/words` | GET | — (las palabras de `--dictionary`; sin cuentas de usuario) |
 | `/rules` | GET | — (ids de las reglas cargadas, como los nombra LanguageTool) |
 | `/health` | GET | — |
 
@@ -85,6 +95,20 @@ Basta con cambiar el puerto en la configuración de LanguageTool:
 (after! langtool
   (setq langtool-http-server-host "localhost"
         langtool-http-server-port 8011))
+```
+
+Para compartir el diccionario personal con el módulo `spell` de Doom (spell-fu + aspell), arrancar el
+servidor con `--dictionary ~/.config/emacs/.local/etc/ispell/es.pws` (el valor de
+`ispell-personal-dictionary`). spell-fu solo usa ese archivo si existe: crearlo una vez con la línea
+`personal_ws-1.1 es 0 utf-8`. Para que flycheck vuelva a revisar el buffer al momento tras `zg` o `zw`:
+
+```elisp
+(defun +nlprule-recheck-after-word-change-a (&rest _)
+  (when (bound-and-true-p flycheck-mode)
+    (flycheck-buffer)))
+(after! spell-fu
+  (advice-add 'spell-fu-word-add :after #'+nlprule-recheck-after-word-change-a)
+  (advice-add 'spell-fu-word-remove :after #'+nlprule-recheck-after-word-change-a))
 ```
 
 Para el autocompletado con corfu, ver [emacs/README.md](../emacs/README.md).

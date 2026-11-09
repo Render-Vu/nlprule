@@ -53,11 +53,11 @@ Memoria de `nlprule-server`: ~175 MiB (LanguageTool en Docker: ~750 MiB); carga 
 | `nlprule/src/rule/match_filter.rs` | filtros de las reglas (`<filter>`, los `RuleFilter` de LanguageTool): `MatchFilter::AdvancedSynthesizer`; se guardan tras las reglas en el binario (`RulesExtra` en `rules.rs`); tests en `tests/synth_es.rs` |
 | `nlprule/src/tokenizer/sentencizer.rs` | segmentación en frases con las reglas SRX del binario (sustituye a `srx::Rules`, que cortaba mal) |
 | `nlprule/src/native.rs` | reglas en Rust de las que LanguageTool tiene en Java (¿¡, mayúscula inicial, repetición, espacios, `replace.txt`) y resolución de solapamientos como LanguageTool (`same_rule_group`, `clean_overlapping`, prioridades de `Spanish.java`); tests en `tests/native_es.rs` con lo que da LanguageTool |
-| `nlprule/src/spell.rs` | corrector ortográfico sobre el FST del tagger (el mismo diccionario que usa LanguageTool), con los ajustes de `es-ES.info`; tests en `tests/spell_es.rs` con las sugerencias de LanguageTool |
+| `nlprule/src/spell.rs` | corrector ortográfico sobre el FST del tagger (el mismo diccionario que usa LanguageTool), con los ajustes de `es-ES.info` y el diccionario personal (`PersonalDictionary`); tests en `tests/spell_es.rs` con las sugerencias de LanguageTool |
 | `build/dict_frequencies.py` | frecuencias de las formas a partir del diccionario de morfologik (`binaries/es/es_freq.txt.gz`) |
 | `nlprule/src/complete/` | Autocompletado: `mod.rs` (Completer, ranking), `context.rs` (reglas EAGLES de concordancia), `freq.rs` (frecuencias en FST) |
 | `nlprule/src/bin/complete.rs` | CLI de autocompletado |
-| `server/` | `nlprule-server`: `/v2/check` compatible con LanguageTool, `/complete`, `/rules`, `/health` |
+| `server/` | `nlprule-server`: `/v2/check` compatible con LanguageTool, `/complete`, `/rules`, `/v2/words`, `/health`; `dictionary.rs` relee el diccionario personal cuando cambia |
 | `emacs/nlprule-complete.el` | capf para corfu; tests ERT en `emacs/nlprule-complete-tests.el` |
 | `bench/es/` | corpus (`check.jsonl`, `complete.jsonl`), `run.py`, líneas base |
 | `build/make_build_dir.py` | extrae de LanguageTool el directorio de compilación (`data/es`, fuera de git) |
@@ -157,7 +157,8 @@ inicial, espacios con coma/punto/paréntesis, espacios dobles, `ES_SIMPLE_REPLAC
 corregida, corrector ortográfico (`MORFOLOGIK_RULE_ES`) con las frecuencias del diccionario, binarios
 de LanguageTool 6.8, síntesis de formas (232 reglas más), unificación y reglas `picky` como LanguageTool,
 filtro `AdvancedSynthesizerFilter` y reglas sin sugerencia (35 reglas más), solapamientos con las
-prioridades de LanguageTool.
+prioridades de LanguageTool, diccionario personal (`--dictionary`, el `.pws` de aspell que escribe el `zg`
+de Doom, releído al cambiar).
 
 Siguiente, por impacto:
 
@@ -172,13 +173,11 @@ Siguiente, por impacto:
    (lema + etiqueta); guardarlas por forma y categoría (p. ej. claves `pueblo/N`, `pueblo/V`) y usar la
    de la lectura que encaja con el contexto. Ya hay frecuencias por forma (`es_freq.txt`, misma licencia
    que los binarios), usadas por el corrector.
-3. **Diccionario personal** para el corrector (términos técnicos, nombres propios): en documentos
-   técnicos casi todos los avisos que quedan son palabras inglesas, nombres y siglas.
-4. Restos del compilador: `<match>` con `postag_replace` dentro de `<token>` (7), `include_skipped` (2),
+3. Restos del compilador: `<match>` con `postag_replace` dentro de `<token>` (7), `include_skipped` (2),
    excepciones negadas sobre el lema (ver trampas); `NUMBER_DAYS_MONTH` no ve las fechas con puntos
    (`31.4.1989`, 4 subreglas).
-5. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
-6. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
+4. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
+5. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
 
 Pendiente de decisión: licencias de distribución (código MIT/Apache, binarios LGPL-2.1, lista de
 frecuencias), y si abrir PR de la rama.

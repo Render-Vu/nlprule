@@ -53,6 +53,12 @@
   returns the suggestions of every rule without removing overlaps. Benchmark detection 45/56 -> 47/56
   (coverage of LanguageTool 94 % -> 98 %), with the expected correction 41/56 -> 44/56, no false positives.
 - `nlprule-server`: `subId` counts from 1 as in LanguageTool, and rules coded in Java there have none.
+- Personal dictionary for the spell checker: `spell::PersonalDictionary` (`Speller::with_personal`), a
+  shared handle whose words can change while the speller is in use; they are correct, also over
+  `prohibit.txt`, and are suggested. A lowercase word is accepted in any case, others as written or in
+  uppercase. `spell::read_words` reads word lists, also aspell personal dictionaries (`.pws`).
+  `nlprule-server --dictionary` (repeatable) reads them again when they change, so the editor's "add word"
+  (e.g. `zg` in Doom Emacs, spell-fu) works for both spell checkers; `GET /v2/words` lists the words.
 
 ## Fixes
 
