@@ -550,7 +550,7 @@ impl PyRules {
     fn load(lang_code: &str, tokenizer: Py<PyTokenizer>) -> PyResult<Self> {
         let bytes = get_resource(lang_code, "rules.bin.gz")?;
 
-        let rules: Rules = bincode::deserialize_from(bytes)
+        let rules = Rules::from_reader(bytes)
             .map_err(|x| PyValueError::new_err(format!("{}", x)))?;
         Ok(PyRules {
             rules: Arc::from(RwLock::from(rules)),

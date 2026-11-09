@@ -176,6 +176,13 @@ pub fn check(state: &State, params: &HashMap<String, String>) -> Result<Value, S
     let disabled_rules = split_list(params, "disabledRules");
     let disabled_categories = split_list(params, "disabledCategories");
 
+    // rules coded in Java in LanguageTool have no sub id
+    let native_ids = state
+        .native
+        .as_ref()
+        .map(|x| x.rule_ids())
+        .unwrap_or_default();
+
     let original_chars: Vec<char> = input.original.chars().collect();
     let utf16 = utf16_offsets(&input.original);
     let mut matches = Vec::new();
@@ -203,6 +210,21 @@ pub fn check(state: &State, params: &HashMap<String, String>) -> Result<Value, S
             let context_end = (end + CONTEXT_CHARS).min(original_chars.len());
             let context: String = original_chars[context_start..context_end].iter().collect();
 
+            let mut rule = json!({
+                "id": id,
+                "sourceFile": "nlprule",
+                "description": suggestion.message(),
+                "issueType": issue_type(category),
+                "category": { "id": category, "name": category },
+            });
+            if !native_ids.contains(&id) && !id.starts_with(SIMPLE_REPLACE_ID) {
+                // nlprule counts the rules of a group from 0, LanguageTool from 1
+                let sub_id = sub_id
+                    .parse::<usize>()
+                    .map_or_else(|_| sub_id.to_string(), |n| (n + 1).to_string());
+                rule["subId"] = json!(sub_id);
+            }
+
             matches.push(json!({
                 "message": suggestion.message(),
                 "shortMessage": "",
@@ -220,14 +242,7 @@ pub fn check(state: &State, params: &HashMap<String, String>) -> Result<Value, S
                 },
                 "sentence": sentence.text().trim(),
                 "type": { "typeName": "Other" },
-                "rule": {
-                    "id": id,
-                    "subId": sub_id,
-                    "sourceFile": "nlprule",
-                    "description": suggestion.message(),
-                    "issueType": issue_type(category),
-                    "category": { "id": category, "name": category },
-                },
+                "rule": rule,
                 "ignoreForIncompleteSentence": false,
                 "contextForSureMatch": 0,
             }));

@@ -245,3 +245,46 @@ fn simple_replace() {
     );
     assert!(RULES.n_replacements() > 200);
 }
+
+lazy_static! {
+    static ref XML_RULES: nlprule::Rules = nlprule::Rules::new("../storage/es_rules.bin").unwrap();
+}
+
+/// (matched text, rule id, replacements) of each suggestion with the XML rules too.
+fn check_all(text: &str) -> Vec<(String, String, Vec<String>)> {
+    let chars: Vec<char> = text.chars().collect();
+    TOKENIZER
+        .pipe(text)
+        .flat_map(|sentence| RULES.apply_with(&sentence, &XML_RULES))
+        .map(|s| {
+            let span = s.span().char().clone();
+            let id = s.source().split('/').nth(1).unwrap().to_string();
+            (chars[span].iter().collect(), id, s.replacements().to_vec())
+        })
+        .collect()
+}
+
+#[test]
+fn overlapping_suggestions() {
+    // AGREEMENT_DET_ADJ has more priority than AGREEMENT_DET_GN (same span)
+    let found = check_all("Es de un media alta.");
+    assert_eq!(found.len(), 1, "{:?}", found);
+    assert_eq!(
+        (found[0].0.as_str(), found[0].1.as_str()),
+        ("un media", "AGREEMENT_DET_ADJ")
+    );
+    // same priority and length: the last rule; the suggestions of a group are sorted by position
+    // before keeping the first one of those that overlap
+    assert_eq!(
+        check_all("Vamos haber qué pasa."),
+        vec![(
+            "Vamos haber".to_string(),
+            "HABER_AVER".to_string(),
+            vec!["Vamos a ver".to_string()]
+        )]
+    );
+    // COMMA_SINO2 (priority -40) under SINO_SI_NO
+    let found = check_all("No quiero té sino no hay café.");
+    assert_eq!(found.len(), 1, "{:?}", found);
+    assert_eq!(found[0].1, "SINO_SI_NO");
+}

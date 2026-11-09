@@ -13,6 +13,7 @@ use crate::rule::engine::composition::concrete::*;
 use crate::rule::engine::composition::*;
 use crate::rule::engine::*;
 use crate::rule::grammar::*;
+use crate::rule::match_filter::{AdvancedSynthesizer, MatchFilter, TokenRef};
 use crate::rule::{id::Index, DisambiguationRule, Rule, Unification};
 
 // this is set arbitrarily at the moment, could be an option
@@ -699,11 +700,7 @@ impl Rule {
         data: structure::Rule,
         info: &mut BuildInfo,
     ) -> Result<Rule, Error> {
-        if data.filter.is_some() {
-            return Err(Error::Unimplemented(
-                "rules with filter are not implemented.".into(),
-            ));
-        }
+        let filter = data.filter.as_ref().map(parse_filter).transpose()?;
 
         let (engine, start, end) = match (&data.pattern, data.regex) {
             (Some(_), Some(_)) => Err(Error::Unexpected(
@@ -803,12 +800,6 @@ impl Rule {
             }
         }
 
-        if suggesters.is_empty() {
-            return Err(Error::Unimplemented(
-                "rules with no suggestion are not implemented.".into(),
-            ));
-        }
-
         assert!(!message_parts.is_empty(), "Rules must have a message.");
 
         let mut examples = Vec::new();
@@ -847,7 +838,25 @@ impl Rule {
 
                         texts.push(marker.text.as_str());
 
-                        if let Some(correction_text) = &example.correction {
+                        // an incorrect example without suggestions (`correction=""` or
+                        // `type="incorrect"`) only checks where the rule warns; without either, the
+                        // example is correct and the marker only marks a position
+                        let correction = example.correction.as_deref().filter(|x| !x.is_empty());
+                        let incorrect = example.correction.is_some()
+                            || example.kind.as_deref() == Some("incorrect");
+                        if incorrect && correction.is_none() {
+                            suggestion = Some(Suggestion::new(
+                                "_Test".into(),
+                                "_Test".into(),
+                                Span::new(
+                                    bytes_before..bytes_before + marker.text.len(),
+                                    chars_before..chars_before + marker.text.chars().count(),
+                                ),
+                                Vec::new(),
+                            ));
+                        }
+
+                        if let Some(correction_text) = correction {
                             let mut replacements: Vec<_> =
                                 correction_text.split('|').map(|x| x.to_string()).collect();
 
@@ -915,7 +924,54 @@ impl Rule {
             category_name: String::new(),
             category_type: None,
             enabled: true,
+            filter,
         })
+    }
+}
+
+/// A `<filter>` of a rule: the class of LanguageTool and its `key:value` arguments.
+fn parse_filter(filter: &structure::Filter) -> Result<MatchFilter, Error> {
+    let class = filter.class.rsplit('.').next().unwrap_or_default();
+    let mut args = DefaultHashMap::default();
+    for arg in filter.args.split_whitespace() {
+        let (key, value) = arg.split_once(':').ok_or_else(|| {
+            Error::Unexpected(format!(
+                "filter argument must be 'key:value', found '{}'",
+                arg
+            ))
+        })?;
+        args.insert(key, value);
+    }
+    let get = |key: &str| {
+        args.get(key).copied().ok_or_else(|| {
+            Error::Unexpected(format!("filter {} needs the argument `{}`", class, key))
+        })
+    };
+    let token_ref = |value: &str| -> Result<TokenRef, Error> {
+        let parsed = match value.strip_prefix("marker") {
+            Some("") => Ok(TokenRef::Marker(0)),
+            Some(offset) => offset.trim_start_matches('+').parse().map(TokenRef::Marker),
+            None => value.parse().map(TokenRef::Index),
+        };
+        parsed.map_err(|_| Error::Unexpected(format!("invalid token reference '{}'", value)))
+    };
+
+    match class {
+        "AdvancedSynthesizerFilter" => Ok(MatchFilter::AdvancedSynthesizer(AdvancedSynthesizer {
+            lemma_from: token_ref(get("lemmaFrom")?)?,
+            lemma_select: Regex::from_java_regex(get("lemmaSelect")?, true, true)?,
+            postag_from: token_ref(get("postagFrom")?)?,
+            postag_select: Regex::from_java_regex(get("postagSelect")?, true, true)?,
+            postag_replace: args.get("postagReplace").map(|x| x.to_string()),
+            new_lemma: args
+                .get("newLemma")
+                .filter(|x| !x.is_empty())
+                .map(|x| x.to_string()),
+        })),
+        _ => Err(Error::Unimplemented(format!(
+            "filter {} is not implemented.",
+            class
+        ))),
     }
 }
 

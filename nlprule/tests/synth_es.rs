@@ -34,11 +34,12 @@ lazy_static! {
     static ref RULES: nlprule::Rules = nlprule::Rules::new("../storage/es_rules.bin").unwrap();
 }
 
-/// The replacements of the suggestions of rule `id` (the group ID, e.g. "HAN_HABIDO") for `text`.
+/// The replacements of the suggestions of rule `id` (the group ID, e.g. "HAN_HABIDO") for `text`,
+/// whether other suggestions overlap them or not.
 fn replacements(text: &str, id: &str) -> Vec<Vec<String>> {
-    RULES
-        .suggest(text, &TOKENIZER)
-        .into_iter()
+    TOKENIZER
+        .pipe(text)
+        .flat_map(|sentence| RULES.apply_all(&sentence))
         .filter(|s| s.source().split('/').nth(1) == Some(id))
         .map(|s| s.replacements().to_vec())
         .collect()
@@ -81,4 +82,45 @@ fn rules_with_synthesis() {
     );
     // not when "haber" is an auxiliary
     assert!(replacements("Ellos habían nacido para jugar.", "ID_HUBO_HUBIERON").is_empty());
+}
+
+#[test]
+fn rules_with_filter() {
+    // AdvancedSynthesizerFilter: the lemma of one token with the gender and number of another
+    assert_eq!(
+        replacements("La tres reglas son estas.", "AGREEMENT_DET_GN"),
+        vec![vec!["Las tres"]]
+    );
+    assert_eq!(
+        replacements("Las casa blanca son bonitas.", "AGREEMENT_DET_GN"),
+        vec![vec!["La casa"]]
+    );
+    // without a suggestion in the rule, the synthesized forms (with the token at the sentence start
+    // counted, as LanguageTool)
+    assert_eq!(
+        replacements("La casa es bonito.", "CONCORDANCIAS_ATRIBUTO"),
+        vec![vec!["bonita"]]
+    );
+    assert_eq!(
+        replacements("El agua está frío.", "CONCORDANCIAS_ATRIBUTO"),
+        vec![vec!["fría"]]
+    );
+    assert_eq!(
+        replacements("Ellos no son muy bonitas.", "CONCORDANCIAS_ATRIBUTO"),
+        vec![vec!["bonitos"]]
+    );
+    assert!(replacements("La casa es bonita.", "CONCORDANCIAS_ATRIBUTO").is_empty());
+}
+
+#[test]
+fn rules_without_suggestion() {
+    // only a message, as in LanguageTool
+    assert_eq!(
+        replacements("Nació el 32/01/1985.", "NUMBER_DAYS_MONTH"),
+        vec![Vec::<String>::new()]
+    );
+    assert_eq!(
+        replacements("Fue en el siglo XIIV.", "ROMAN_NUMERALS_CHECK"),
+        vec![Vec::<String>::new()]
+    );
 }

@@ -40,6 +40,19 @@
   is implemented (`Conversion::Preserve`). `nlprule-server` builds the index at startup.
 - Spanish binaries compiled from LanguageTool 6.8 (706 disambiguation rules, 1410 grammar rules). Benchmark
   detection 38/56 -> 45/56 (coverage of LanguageTool 79 % -> 94 %), no false positives.
+- Rule filters (`<filter>`, LanguageTool's `RuleFilter` classes) in `nlprule::rule::match_filter`, starting
+  with `AdvancedSynthesizerFilter` (the lemma of one token synthesized with the POS tag of another, into
+  `{suggestion}`): 10 more Spanish rules (`AGREEMENT_DET_GN`, `CONCORDANCIAS_ATRIBUTO`, `AGREEMENT_ORDINALS`).
+  Rules with only a message, without suggestions, are compiled too (25 Spanish rules: impossible dates,
+  roman numerals, ...), and so are their examples without `correction` (they check where the rule warns).
+  The rules binary keeps the filters in a section after the rules, so existing binaries (also upstream's)
+  still load and older code still reads the new ones. 1443 Spanish grammar rules.
+- `nlprule::native` resolves overlapping suggestions of the XML and native rules as LanguageTool
+  (`SameRuleGroupFilter` and `CleanOverlappingFilter` with the rule priorities of LanguageTool's Spanish
+  module), instead of nlprule's "the later rule wins" (`Rules::apply`, unchanged); new `Rules::apply_all`
+  returns the suggestions of every rule without removing overlaps. Benchmark detection 45/56 -> 47/56
+  (coverage of LanguageTool 94 % -> 98 %), with the expected correction 41/56 -> 44/56, no false positives.
+- `nlprule-server`: `subId` counts from 1 as in LanguageTool, and rules coded in Java there have none.
 
 ## Fixes
 

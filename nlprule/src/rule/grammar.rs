@@ -144,7 +144,7 @@ impl PosReplacer {
     }
 }
 
-fn is_special_pos(pos: &str) -> bool {
+pub(crate) fn is_special_pos(pos: &str) -> bool {
     matches!(pos, "" | "UNKNOWN" | "SENT_START" | "SENT_END")
 }
 

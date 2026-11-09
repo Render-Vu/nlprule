@@ -172,35 +172,34 @@ impl NativeRules {
         ids
     }
 
-    /// Checks the sentence.
-    pub fn apply(&self, sentence: &Sentence) -> Vec<Suggestion> {
+    /// The suggestions of all these rules, overlapping or not.
+    fn apply_all(&self, sentence: &Sentence) -> Vec<Suggestion> {
         let mut output = Vec::new();
 
         question_mark(sentence, &mut output);
+        output.extend(self.spelling(sentence));
         uppercase_sentence_start(sentence, &mut output);
         word_repeat(sentence, &mut output);
         comma_parenthesis_whitespace(sentence, &mut output);
         whitespace(sentence, &mut output);
         self.simple_replace(sentence, &mut output);
-        let spelling = self.spelling(sentence);
-        add_spelling(&mut output, spelling);
-
-        output.sort_by_key(|suggestion| suggestion.span().char().start);
         output
     }
 
-    /// Checks the sentence with the XML `rules` and these rules. Suggestions are sorted by position, those of the
-    /// XML rules first at the same position. As in LanguageTool, a misspelling is not reported where another rule
-    /// reports something.
-    pub fn apply_with(&self, sentence: &Sentence, rules: &Rules) -> Vec<Suggestion> {
-        let mut output = rules.apply(sentence);
-        let (spelling, other): (Vec<Suggestion>, Vec<Suggestion>) =
-            self.apply(sentence).into_iter().partition(is_spelling);
-        output.extend(other);
-        add_spelling(&mut output, spelling);
+    /// Checks the sentence. Suggestions are sorted by position; of those that overlap, only the one
+    /// LanguageTool would show is kept (see [clean_overlapping]).
+    pub fn apply(&self, sentence: &Sentence) -> Vec<Suggestion> {
+        clean_overlapping(same_rule_group(self.apply_all(sentence)))
+    }
 
-        output.sort_by_key(|suggestion| suggestion.span().char().start);
-        output
+    /// Checks the sentence with the XML `rules` and these rules, as LanguageTool: the rules in Java
+    /// first, then the XML rules in their order; of overlapping suggestions of a rule group only the
+    /// first is kept ([same_rule_group]), the rest of overlaps are resolved by priority
+    /// ([clean_overlapping]).
+    pub fn apply_with(&self, sentence: &Sentence, rules: &Rules) -> Vec<Suggestion> {
+        let mut output = self.apply_all(sentence);
+        output.extend(rules.apply_all(sentence));
+        clean_overlapping(same_rule_group(output))
     }
 
     /// Tokenizes the text and checks every sentence.
@@ -309,22 +308,164 @@ fn is_in_code_like_chunk(sentence: &Sentence, token: &Token) -> bool {
         .any(|c| !(c.is_alphabetic() || matches!(c, '-' | '\'' | '’' | '·')))
 }
 
-fn is_spelling(suggestion: &Suggestion) -> bool {
-    suggestion.source().split('/').nth(1) == Some(SPELLING_ID)
+fn overlaps(a: &Suggestion, b: &Suggestion) -> bool {
+    let (a, b) = (a.span().char(), b.span().char());
+    a.start < b.end && b.start < a.end
 }
 
-/// Adds the `spelling` suggestions which do not overlap any suggestion in `output`.
-fn add_spelling(output: &mut Vec<Suggestion>, spelling: Vec<Suggestion>) {
-    for misspelling in spelling {
-        let span = misspelling.span().char();
-        let overlaps = output.iter().any(|other| {
-            let other = other.span().char();
-            other.start < span.end && span.start < other.end
-        });
-        if !overlaps {
-            output.push(misspelling);
-        }
+/// The rule group (`CATEGORY/ID`) of a source like `CATEGORY/ID/3`.
+fn rule_group(source: &str) -> &str {
+    match source.match_indices('/').nth(1) {
+        Some((i, _)) => &source[..i],
+        None => source,
     }
+}
+
+/// `SameRuleGroupFilter` of LanguageTool: sorts by position (stable, so rule order breaks ties) and
+/// drops the suggestions that follow one of the same rule group and overlap or touch it.
+fn same_rule_group(mut suggestions: Vec<Suggestion>) -> Vec<Suggestion> {
+    suggestions.sort_by_key(|suggestion| suggestion.span().char().start);
+    let mut output = Vec::new();
+    let mut iter = suggestions.into_iter().peekable();
+    while let Some(current) = iter.next() {
+        while let Some(next) = iter.peek() {
+            let (a, b) = (current.span().char(), next.span().char());
+            if a.start <= b.end
+                && a.end >= b.start
+                && rule_group(current.source()) == rule_group(next.source())
+            {
+                iter.next();
+            } else {
+                break;
+            }
+        }
+        output.push(current);
+    }
+    output
+}
+
+/// `Spanish.getPriorityForId` of LanguageTool 6.8, for rule and category ids.
+fn priority_for_id(id: &str) -> i32 {
+    match id {
+        "CONFUSIONS2" | "RARE_WORDS" => return 50,
+        "MISSPELLING" | "CONFUSIONS" | "INCORRECT_EXPRESSIONS" => return 40,
+        "DIACRITICS" => return 30,
+        _ => {}
+    }
+    if id.starts_with("ES_SIMPLE_REPLACE_SIMPLE") {
+        return 30;
+    }
+    if id.starts_with("ES_COMPOUNDS") {
+        return 50;
+    }
+    let table = match id {
+        "ES_SIMPLE_REPLACE_MULTIWORDS"
+        | "LOS_MAPUCHE"
+        | "TE_TILDE"
+        | "DE_TILDE"
+        | "PLURAL_SEPARADO"
+        | "PERSONAJES_FAMOSOS" => Some(50),
+        "NO_SEPARADO" | "PARTICIPIO_MS" | "VERBO_MODAL_INFINITIVO" | "EL_NO_TILDE" => Some(40),
+        "SE_CREO" => Some(35),
+        "POR_CIERTO"
+        | "DEGREE_CHAR"
+        | "LO_LOS"
+        | "ETCETERA"
+        | "P_EJ"
+        | "AGREEMENT_ADJ_NOUN_AREA" => Some(30),
+        "SE_CREO2"
+        | "PRONOMBRE_SIN_VERBO"
+        | "AGREEMENT_DET_ABREV"
+        | "MUCHO_NF"
+        | "AGREEMENT_DET_NOUN_EXCEPTIONS" => Some(25),
+        "TYPOGRAPHY" | "PRIMER_PRIMERA" | "CONFUSION_ES_SE" => Some(20),
+        "AGREEMENT_DET_NOUN" => Some(15),
+        "AGREEMENT_DET_ADJ" | "HALLA_HAYA" | "VALLA_VAYA" | "SI_AFIRMACION" | "TE_TILDE2" => {
+            Some(10)
+        }
+        "SEPARADO" => Some(1),
+        "ES_SPLIT_WORDS" | "U_NO" | "EL_TILDE" => Some(-10),
+        "SINGLE_CHARACTER" | "TOO_LONG_PARAGRAPH" => Some(-15),
+        "PREP_VERB" => Some(-20),
+        "SUBJUNTIVO_FUTURO"
+        | "SUBJUNTIVO_PASADO"
+        | "SUBJUNTIVO_PASADO2"
+        | "AGREEMENT_ADJ_NOUN"
+        | "AGREEMENT_PARTICIPLE_NOUN"
+        | "AGREEMENT_POSTPONED_ADJ"
+        | "MULTI_ADJ" => Some(-30),
+        "SUBJUNTIVO_INCORRECTO" | "COMMA_SINO" | "COMMA_SINO2" | "VOSEO" => Some(-40),
+        "REPETITIONS_STYLE" => Some(-50),
+        "MORFOLOGIK_RULE_ES" => Some(-100),
+        "PHRASE_REPETITION" | "SPANISH_WORD_REPEAT_RULE" => Some(-150),
+        "UPPERCASE_SENTENCE_START" => Some(-200),
+        "ES_QUESTION_MARK" => Some(-250),
+        _ => None,
+    };
+    if let Some(priority) = table {
+        return priority;
+    }
+    if id.starts_with("ES_MULTITOKEN_SPELLING") {
+        return -95;
+    }
+    // `Language.getPriorityForId`
+    if id.eq_ignore_ascii_case("TOO_LONG_SENTENCE") {
+        -101
+    } else if id.contains("STYLE") {
+        -50
+    } else {
+        0
+    }
+}
+
+/// `Language.getRulePriority`: the priority of the rule id, otherwise that of its category.
+fn priority(source: &str) -> i32 {
+    let mut parts = source.split('/');
+    let category = parts.next().unwrap_or_default();
+    let id = parts.next().unwrap_or(category);
+    match priority_for_id(id) {
+        0 => priority_for_id(category),
+        priority => priority,
+    }
+}
+
+/// `CleanOverlappingFilter` of LanguageTool: sorts by position (stable, so rule order breaks ties)
+/// and, of two overlapping suggestions, keeps the one with more priority, then the longest, then
+/// the last one.
+fn clean_overlapping(mut suggestions: Vec<Suggestion>) -> Vec<Suggestion> {
+    suggestions.sort_by_key(|suggestion| suggestion.span().char().start);
+    let mut output = Vec::new();
+    let mut previous: Option<Suggestion> = None;
+    for current in suggestions {
+        let prev = match previous.take() {
+            Some(prev) => prev,
+            None => {
+                previous = Some(current);
+                continue;
+            }
+        };
+        if current.span().char().start >= prev.span().char().end {
+            output.push(prev);
+            previous = Some(current);
+            continue;
+        }
+        let (mut current_priority, mut prev_priority) =
+            (priority(current.source()), priority(prev.source()));
+        if current_priority == prev_priority {
+            current_priority = current.span().char().len() as i32;
+            prev_priority = prev.span().char().len() as i32;
+        }
+        if current_priority == prev_priority {
+            current_priority += 1;
+        }
+        previous = Some(if current_priority > prev_priority {
+            current
+        } else {
+            prev
+        });
+    }
+    output.extend(previous);
+    output
 }
 
 /// `ES_QUESTION_MARK`: a question (exclamation) without `¿` (`¡`); the sign is added before the first word.

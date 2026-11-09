@@ -2,8 +2,12 @@
 
 use crate::types::*;
 use crate::utils::parallelism::MaybeParallelRefIterator;
-use crate::{rule::id::Selector, rule::MatchSentence, rule::Rule, tokenizer::Tokenizer, Error};
+use crate::{
+    rule::id::Selector, rule::match_filter::MatchFilter, rule::MatchSentence, rule::Rule,
+    tokenizer::Tokenizer, Error,
+};
 use fs_err::File;
+use log::warn;
 use serde::{Deserialize, Serialize};
 use std::{
     io::{BufReader, Read, Write},
@@ -47,19 +51,43 @@ impl Rules {
     /// - If the file can not be opened.
     /// - If the file content can not be deserialized to a rules set.
     pub fn new<P: AsRef<Path>>(p: P) -> Result<Self, Error> {
-        let reader = BufReader::new(File::open(p.as_ref())?);
-        let rules: Rules = bincode::deserialize_from(reader)?;
+        Self::from_reader(BufReader::new(File::open(p.as_ref())?))
+    }
+
+    /// Creates a new rules set from a reader. Reads the [RulesExtra] after the rules if there is
+    /// one (binaries of upstream nlprule have none).
+    pub fn from_reader<R: Read>(mut reader: R) -> Result<Self, Error> {
+        let mut rules: Rules = bincode::deserialize_from(&mut reader)?;
+        match bincode::deserialize_from::<_, RulesExtra>(&mut reader) {
+            Ok(extra) => {
+                for (i, filter) in extra.filters {
+                    if let Some(rule) = rules.rules.get_mut(i) {
+                        rule.filter = Some(filter);
+                    }
+                }
+            }
+            Err(error) => {
+                let eof = matches!(&*error, bincode::ErrorKind::Io(x) if x.kind() == std::io::ErrorKind::UnexpectedEof);
+                if !eof {
+                    warn!("ignoring the extra data of the rules binary: {}", error);
+                }
+            }
+        }
         Ok(rules)
     }
 
-    /// Creates a new rules set from a reader.
-    pub fn from_reader<R: Read>(reader: R) -> Result<Self, Error> {
-        Ok(bincode::deserialize_from(reader)?)
-    }
-
-    /// Serializes this rules set to a writer.
-    pub fn to_writer<W: Write>(&self, writer: W) -> Result<(), Error> {
-        Ok(bincode::serialize_into(writer, &self)?)
+    /// Serializes this rules set to a writer, with the [RulesExtra] after the rules.
+    pub fn to_writer<W: Write>(&self, mut writer: W) -> Result<(), Error> {
+        bincode::serialize_into(&mut writer, &self)?;
+        let extra = RulesExtra {
+            filters: self
+                .rules
+                .iter()
+                .enumerate()
+                .filter_map(|(i, rule)| rule.filter.clone().map(|filter| (i, filter)))
+                .collect(),
+        };
+        Ok(bincode::serialize_into(&mut writer, &extra)?)
     }
 
     /// All rules ordered by priority.
@@ -86,6 +114,31 @@ impl Rules {
             inner: self.rules.iter_mut(),
             selector: Some(selector),
         }
+    }
+
+    /// The suggestions of every enabled rule, in rule order (and by position within a rule),
+    /// without removing those that overlap: for callers that resolve overlaps themselves, as
+    /// LanguageTool does with rule priorities.
+    pub fn apply_all(&self, sentence: &Sentence) -> Vec<Suggestion> {
+        let sentence = MatchSentence::new(sentence);
+
+        let mut output: Vec<(usize, Suggestion)> = self
+            .rules
+            .maybe_par_iter()
+            .enumerate()
+            .filter(|(_, rule)| rule.enabled())
+            .map(|(i, rule)| {
+                rule.apply(&sentence)
+                    .map(|suggestion| (i, suggestion))
+                    .collect::<Vec<_>>()
+            })
+            .flatten()
+            .collect();
+        output.sort_by_key(|(i, _)| *i);
+        output
+            .into_iter()
+            .map(|(_, suggestion)| suggestion)
+            .collect()
     }
 
     /// Compute the suggestions for the given sentence by checking all rules.
@@ -163,7 +216,8 @@ pub fn apply_suggestions(text: &str, suggestions: &[Suggestion]) -> String {
     let mut offset: isize = 0;
     let mut chars: Vec<_> = text.chars().collect();
 
-    for suggestion in suggestions {
+    // suggestions without replacements (rules that only give a message) change nothing
+    for suggestion in suggestions.iter().filter(|x| !x.replacements().is_empty()) {
         let replacement: Vec<_> = suggestion.replacements()[0].chars().collect();
         chars.splice(
             (suggestion.span().char().start as isize + offset) as usize
@@ -174,6 +228,15 @@ pub fn apply_suggestions(text: &str, suggestions: &[Suggestion]) -> String {
     }
 
     chars.into_iter().collect()
+}
+
+/// Data of the rules stored after them in the binary, outside the serialized [Rules]: binaries
+/// without it (older ones, those of upstream nlprule) still load, and older code reads newer
+/// binaries (without this data). Something new goes in a new section after this one.
+#[derive(Serialize, Deserialize, Default)]
+struct RulesExtra {
+    /// The filters of the rules, by index.
+    filters: Vec<(usize, MatchFilter)>,
 }
 
 /// An iterator over references to rules.

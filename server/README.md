@@ -29,6 +29,13 @@ Como LanguageTool en su nivel por defecto, las reglas «picky» (p. ej. `GUION_L
 `COMILLAS_TIPOGRAFICAS`) y las de repeticiones de estilo con `min_prev_matches` (`REP_*`) están
 desactivadas: el servidor no tiene nivel «picky» ni cuenta las repeticiones en el texto.
 
+Para el español, de los avisos que se solapan solo queda el que mostraría LanguageTool: el primero de
+cada grupo de reglas y, entre reglas distintas, el de más prioridad (la tabla del módulo español de
+LanguageTool; p. ej. `AGREEMENT_DET_ADJ` antes que `AGREEMENT_DET_GN`, y el corrector ortográfico debajo
+de casi todo), luego el más largo. Hay avisos sin sugerencias (fechas imposibles, números romanos):
+`replacements` va vacío, como en LanguageTool. `subId` cuenta desde 1 en los grupos de reglas; las
+reglas nativas no lo llevan.
+
 El puerto por defecto es 8011 para poder convivir con LanguageTool en el 8010.
 
 ## Endpoints

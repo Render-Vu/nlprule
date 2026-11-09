@@ -16,6 +16,7 @@ pub(crate) mod disambiguation;
 pub(crate) mod engine;
 pub(crate) mod grammar;
 pub mod id;
+pub(crate) mod match_filter;
 
 use engine::Engine;
 
@@ -307,6 +308,44 @@ impl DisambiguationRule {
     }
 }
 
+/// The tokens of a match as LanguageTool passes them to a filter: from the first to the last matched
+/// sentence token, with the (zero-width) sentence start first if the first part of the pattern
+/// matched it.
+fn pattern_tokens<'t>(
+    graph: &MatchGraph,
+    sentence: &'t MatchSentence<'t>,
+    parts: &[Part],
+) -> Vec<&'t Token<'t>> {
+    let mut tokens = Vec::new();
+    if let (Some(part), Some(group)) = (parts.first(), graph.groups().get(1)) {
+        if part.quantifier.min > 0 && group.tokens(sentence).next().is_none() {
+            tokens.push(sentence.index(0));
+        }
+    }
+    let first = graph
+        .groups()
+        .iter()
+        .find_map(|x| x.tokens(sentence).next());
+    let last = graph
+        .groups()
+        .iter()
+        .rev()
+        .find_map(|x| x.tokens(sentence).next_back());
+    if let (Some(first), Some(last)) = (first, last) {
+        let mut inside = false;
+        for token in sentence.iter() {
+            inside |= std::ptr::eq(token, first);
+            if inside {
+                tokens.push(token);
+            }
+            if std::ptr::eq(token, last) {
+                break;
+            }
+        }
+    }
+    tokens
+}
+
 /// An iterator over [Suggestion][crate::types::Suggestion]s.
 pub struct Suggestions<'a, 't> {
     rule: &'a Rule,
@@ -332,15 +371,26 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
             let start_group = graph.by_id(start);
             let end_group = graph.by_id(end);
 
-            let replacements: Vec<String> = rule
+            let mut replacements: Vec<String> = rule
                 .suggesters
                 .iter()
                 .flat_map(|x| x.apply(sentence, &graph, start, end))
                 .collect();
 
-            let start = if replacements
-                .iter()
-                .all(|x| utils::no_space_chars().chars().any(|c| x.starts_with(c)))
+            if let Some(filter) = &rule.filter {
+                let tokens = pattern_tokens(&graph, sentence, rule.engine.parts());
+                replacements = filter.apply(
+                    &tokens,
+                    start_group.span.char().start,
+                    replacements,
+                    sentence.tagger(),
+                )?;
+            }
+
+            let start = if !replacements.is_empty()
+                && replacements
+                    .iter()
+                    .all(|x| utils::no_space_chars().chars().any(|c| x.starts_with(c)))
             {
                 let first_token = graph.groups()[graph.get_index(start)..]
                     .iter()
@@ -377,7 +427,9 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                 .map(|x| utils::fix_nospace_chars(&x))
                 .collect();
 
-            if !replacements.is_empty() {
+            // rules without suggestions of their own (only a message) and rules with a filter
+            // warn even without replacements, as in LanguageTool
+            if !replacements.is_empty() || rule.suggesters.is_empty() || rule.filter.is_some() {
                 Some(Suggestion::new(
                     rule.id.to_string(),
                     rule.message
@@ -423,6 +475,10 @@ pub struct Rule {
     pub(crate) category_type: Option<String>,
     pub(crate) unification: Option<Unification>,
     pub(crate) enabled: bool,
+    /// Not in the serialized rule (bincode is positional: a new field would break every existing
+    /// binary); [Rules][crate::Rules] stores the filters after the rules.
+    #[serde(skip)]
+    pub(crate) filter: Option<match_filter::MatchFilter>,
 }
 
 impl fmt::Display for Rule {
@@ -521,6 +577,10 @@ impl Rule {
                 false
             } else {
                 match test.suggestion() {
+                    // an example without `correction` only checks where the rule warns
+                    Some(correct_suggestion) if correct_suggestion.replacements().is_empty() => {
+                        suggestions.len() == 1 && correct_suggestion.span() == suggestions[0].span()
+                    }
                     Some(correct_suggestion) => {
                         suggestions.len() == 1 && correct_suggestion == &suggestions[0]
                     }
