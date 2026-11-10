@@ -1,7 +1,8 @@
 # Fork de nlprule: corrector y autocompletado en español
 
 Fork de [nlprule](https://github.com/bminixhofer/nlprule) 0.6.4 (Rust) que sirve a la vez de
-corrector gramatical (reglas de LanguageTool) y de autocompletado con concordancia en español.
+corrector gramatical (reglas de LanguageTool), de autocompletado con concordancia y de diccionario de
+sinónimos (ya conjugados) en español.
 Documento de diseño y bitácora: «Corrector y autocompletado en español: LanguageTool y fork de
 nlprule» (Claude Docs, https://claude.ai/artifact/T4K2qF5axjog57GtiANmbe).
 
@@ -27,7 +28,7 @@ cargo test -p nlprule -p nlprule-server          # necesita storage/es_*.bin y s
 scripts/download_es.sh --upstream en             # binarios en inglés para tests/tests.rs
 python3 bench/es/run.py -v                       # fork :8011 vs LanguageTool :8010 + autocompletado
 python3 bench/es/run.py --lt none                # sin LanguageTool (usa la línea base)
-emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el -f ert-run-tests-batch-and-exit
+LANG=C.UTF-8 emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el -l emacs/nlprule-synonyms-tests.el -f ert-run-tests-batch-and-exit
 ./target/release/test_disambiguation -t storage/es_tokenizer.bin
 ./target/release/test -t storage/es_tokenizer.bin -r storage/es_rules.bin
 ```
@@ -42,7 +43,8 @@ errores (44 con la corrección esperada), LanguageTool 48/56 (45), 0/20 falsos p
 ortográfico, 38/56; síntesis, 45/56; filtros y solapamientos, 47/56. Falta `AGREEMENT_POSTPONED_ADJ`
 (filtro Java `PostponedAdjectiveConcordanceFilter`). Para clasificar lo que falta en «XML»/«Java», pasar
 `--lt-rules data/LanguageTool-6.8/org/languagetool/rules/es`.
-Memoria de `nlprule-server`: ~175 MiB (LanguageTool en Docker: ~750 MiB); carga en ~1,7-2 s.
+Memoria de `nlprule-server`: ~185 MiB con el tesauro (~5 MiB; el RSS varía ±7 MiB entre arranques: medir
+varias veces) (LanguageTool en Docker: ~750 MiB); carga en ~2 s.
 
 ## Mapa del código
 
@@ -54,16 +56,18 @@ Memoria de `nlprule-server`: ~175 MiB (LanguageTool en Docker: ~750 MiB); carga 
 | `nlprule/src/tokenizer/sentencizer.rs` | segmentación en frases con las reglas SRX del binario (sustituye a `srx::Rules`, que cortaba mal) |
 | `nlprule/src/native.rs` | reglas en Rust de las que LanguageTool tiene en Java (¿¡, mayúscula inicial, repetición, espacios, `replace.txt`) y resolución de solapamientos como LanguageTool (`same_rule_group`, `clean_overlapping`, prioridades de `Spanish.java`); tests en `tests/native_es.rs` con lo que da LanguageTool |
 | `nlprule/src/spell.rs` | corrector ortográfico sobre el FST del tagger (el mismo diccionario que usa LanguageTool), con los ajustes de `es-ES.info` y el diccionario personal (`PersonalDictionary`); tests en `tests/spell_es.rs` con las sugerencias de LanguageTool |
+| `nlprule/src/thesaurus.rs` | sinónimos: `Thesaurus` (formato MyThes de LibreOffice, en vectores planos), `lookup` (lema de cada lectura -> sinónimos sintetizados con su etiqueta, concordancia del contexto con `complete::context`, clíticos de los pronominales, locuciones verbales, mayúsculas); tests en `tests/thesaurus_es.rs` |
 | `build/dict_frequencies.py` | frecuencias de las formas a partir del diccionario de morfologik (`binaries/es/es_freq.txt.gz`) |
 | `nlprule/src/complete/` | Autocompletado: `mod.rs` (Completer, ranking), `context.rs` (reglas EAGLES de concordancia), `freq.rs` (frecuencias en FST) |
 | `nlprule/src/bin/complete.rs` | CLI de autocompletado |
-| `server/` | `nlprule-server`: `/v2/check` compatible con LanguageTool, `/complete`, `/rules`, `/v2/words`, `/health`; `dictionary.rs` relee el diccionario personal cuando cambia |
+| `server/` | `nlprule-server`: `/v2/check` compatible con LanguageTool, `/complete`, `/synonyms`, `/rules`, `/v2/words`, `/health`; `dictionary.rs` relee el diccionario personal cuando cambia |
 | `emacs/nlprule-complete.el` | capf para corfu; tests ERT en `emacs/nlprule-complete-tests.el` |
+| `emacs/nlprule-synonyms.el` | comando `nlprule-synonyms` (sustituye la palabra del cursor; `SPC s T` en la config de Doom), usa el transporte de `nlprule-complete`; tests en `emacs/nlprule-synonyms-tests.el` |
 | `bench/es/` | corpus (`check.jsonl`, `complete.jsonl`), `run.py`, líneas base |
 | `build/make_build_dir.py` | extrae de LanguageTool el directorio de compilación (`data/es`, fuera de git) |
 | `nlprule/src/compile/` | compilador XML -> binarios (`structure.rs`, `parse_structure.rs`, `impls.rs`) |
 | `nlprule/configs/es/` | opciones por idioma: `tagger.json` (extra_tags), `tokenizer.json` (`skip_unsupported`, ignore_ids), `rules.json` (ignore_ids) |
-| `binaries/es/` | binarios del fork comprimidos (LGPL), con instrucciones para regenerarlos en `binaries/README.md`; `es_replace.txt`, `es_spelling.txt`, `es_prohibit.txt`, `es_ignore.txt` (de LanguageTool 6.8) y `es_freq.txt.gz` para las reglas nativas |
+| `binaries/es/` | binarios del fork comprimidos (LGPL), con instrucciones para regenerarlos en `binaries/README.md`; `es_replace.txt`, `es_spelling.txt`, `es_prohibit.txt`, `es_ignore.txt` (de LanguageTool 6.8) y `es_freq.txt.gz` para las reglas nativas; `es_thesaurus.txt.gz` (tesauro de LibreOffice, LGPL-2.1, en UTF-8) para `/synonyms` |
 
 ## Recompilar el español desde LanguageTool
 
@@ -143,6 +147,12 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
   `correction=""` (o `type="incorrect"`) es incorrecto sin sugerencia. Los índices de un filtro
   (`lemmaFrom:2`) cuentan tokens de la frase desde el primero del aviso, con el inicio de frase si el
   patrón lo incluye (`CONCORDANCIAS_ATRIBUTO`), no tokens del patrón.
+- Memoria tras la carga: muchas asignaciones pequeñas que se liberan entre otras vivas dejan el heap
+  fragmentado y `malloc_trim` no lo recupera (el tesauro con un `Box<str>` por término retenía 15 MB para 5 vivos:
+  por eso va en vectores planos). Además, liberar un buffer grande (el archivo leído) sube el umbral dinámico de
+  `mmap` de glibc y lo que se carga después va al heap: con el tesauro cargado antes del tokenizer, el RSS
+  subía ~5 MiB más (mediana de varios arranques); el servidor lo carga al final. Medir el RSS en varios
+  arranques (varía ±7 MiB) o con un asignador que cuente bytes vivos.
 - Solapamientos: `Rules::apply` (biblioteca) se queda con la regla posterior; el servidor usa
   `NativeRules::apply_with`, que hace lo de LanguageTool (ordena por posición antes de `SameRuleGroupFilter`,
   y en `CleanOverlappingFilter` prioridad > longitud > el último). Las prioridades de `Spanish.java` están
@@ -158,7 +168,8 @@ corregida, corrector ortográfico (`MORFOLOGIK_RULE_ES`) con las frecuencias del
 de LanguageTool 6.8, síntesis de formas (232 reglas más), unificación y reglas `picky` como LanguageTool,
 filtro `AdvancedSynthesizerFilter` y reglas sin sugerencia (35 reglas más), solapamientos con las
 prioridades de LanguageTool, diccionario personal (`--dictionary`, el `.pws` de aspell que escribe el `zg`
-de Doom, releído al cambiar).
+de Doom, releído al cambiar), sinónimos conjugados (`/synonyms` con el tesauro de LibreOffice, comando de
+Emacs `nlprule-synonyms`).
 
 Siguiente, por impacto:
 
@@ -178,6 +189,9 @@ Siguiente, por impacto:
    (`31.4.1989`, 4 subreglas).
 4. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
 5. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
+6. Sinónimos: antónimos de otra fuente (el tesauro de LibreOffice solo marca 20; candidatos: WordNet español del
+   MCR / Open Multilingual Wordnet, Wikcionario; revisar licencias), un archivo propio de sinónimos con
+   `--thesaurus` repetido, clíticos tras gerundio/imperativo («apresurándose»), locuciones nominales en plural.
 
 Pendiente de decisión: licencias de distribución (código MIT/Apache, binarios LGPL-2.1, lista de
 frecuencias), y si abrir PR de la rama.

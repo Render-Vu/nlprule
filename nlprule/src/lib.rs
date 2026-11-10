@@ -79,6 +79,7 @@ pub mod native;
 pub mod rule;
 pub mod rules;
 pub mod spell;
+pub mod thesaurus;
 pub mod tokenizer;
 pub mod types;
 pub(crate) mod utils;

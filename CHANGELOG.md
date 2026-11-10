@@ -59,6 +59,16 @@
   uppercase. `spell::read_words` reads word lists, also aspell personal dictionaries (`.pws`).
   `nlprule-server --dictionary` (repeatable) reads them again when they change, so the editor's "add word"
   (e.g. `zg` in Doom Emacs, spell-fu) works for both spell checkers; `GET /v2/words` lists the words.
+- Synonyms inflected like the word they replace: `thesaurus::Thesaurus` reads thesauri in the MyThes format
+  of LibreOffice (UTF-8 or ISO-8859-1) and `Thesaurus::lookup` takes a token of a disambiguated sentence,
+  looks up the lemma of each reading and synthesizes each synonym with its tag ("corrieron" -> "anduvieron"),
+  dropping those without that form (which drops other parts of speech). Gender and number left open by the
+  word come from the context (the agreement rules of `complete::context`), nouns of the other gender are
+  flagged, pronominal verbs get their clitic ("vino" -> "se presentó"), verb phrases inflect their verb
+  ("parió" -> "dio a luz") and the case of the word is kept. Antonyms marked `(Antónimo)` are returned apart.
+  The Spanish thesaurus of LibreOffice (OpenThesaurus-es, LGPL-2.1) is in `binaries/es/es_thesaurus.txt.gz`.
+  `nlprule-server` serves `/synonyms` (`--thesaurus`, default `es_thesaurus.txt` next to the rules binary;
+  ~5 MB) and `emacs/nlprule-synonyms.el` replaces the word at point with one.
 
 ## Fixes
 

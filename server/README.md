@@ -1,14 +1,14 @@
 # nlprule-server
 
-Servidor HTTP del fork: corrección compatible con la API `/v2/check` de LanguageTool y
-autocompletado con concordancia gramatical en `/complete`.
+Servidor HTTP del fork: corrección compatible con la API `/v2/check` de LanguageTool,
+autocompletado con concordancia gramatical en `/complete` y sinónimos ya conjugados en `/synonyms`.
 
 ```bash
 scripts/download_es.sh
 cargo run --release -p nlprule-server -- \
   --tokenizer storage/es_tokenizer.bin --rules storage/es_rules.bin \
   [--freq es_50k.txt] [--replace storage/es_replace.txt] [--dictionary ~/es.pws] \
-  [--port 8011] [--host 127.0.0.1] [--threads 4]
+  [--thesaurus storage/es_thesaurus.txt] [--port 8011] [--host 127.0.0.1] [--threads 4]
 ```
 
 Para el español, además de las reglas del binario se aplican las reglas nativas de `nlprule::native`
@@ -29,6 +29,30 @@ mayúsculas, tal cual o toda en mayúsculas («GitHub», «GITHUB»). Las palabr
 `es_prohibit.txt` y también se sugieren. Solo afectan a `MORFOLOGIK_RULE_ES`, como en LanguageTool. El
 servidor vuelve a leer los archivos cuando cambian (un `stat` por petición, sin reiniciar), y el archivo
 puede no existir todavía.
+
+`/synonyms` usa el tesauro de `--thesaurus` (repetible: las entradas se juntan) o, por defecto,
+`es_thesaurus.txt` junto al binario de reglas, que `scripts/download_es.sh` instala: el tesauro español de
+LibreOffice (OpenThesaurus-es, de Marcelo Garrone, LGPL-2.1; 21 846 entradas). Sirve cualquier archivo
+MyThes (`/usr/share/mythes/th_es_ES_v2.dat`), en UTF-8 o ISO-8859-1. Ocupa ~5 MB y carga en ~0,1 s.
+
+El tesauro da lemas sin categoría gramatical; el servidor busca el lema de la palabra en su frase (después de
+la desambiguación: «vino» en «Ayer vino mi hermano» es *venir*) y conjuga o declina cada sinónimo como ella
+(«corrieron» → «anduvieron», «huyeron»). Los que no tienen esa forma se descartan, y con ellos los de otra
+categoría («hazaña» para «corrieron»). Además:
+
+- el género y el número que la palabra deja abiertos los da el contexto, con las reglas de concordancia del
+  autocompletado: «una casa grande» → «gigantesca», «un perro grande» → «gigantesco»;
+- los sustantivos pueden cambiar de género («banco» → «banqueta»): van marcados con `other_gender`, porque
+  el artículo y los adjetivos tienen que cambiar también;
+- los verbos pronominales llevan el clítico de su persona («vino» → «se presentó», «corrimos» → «nos
+  apresuramos»), salvo si la palabra va justo detrás («se fue» → «marchó»);
+- en las locuciones verbales se conjuga el verbo («parió» → «dio a luz»); las demás locuciones se ofrecen
+  tal cual solo si la palabra está en su forma base (adverbios, singular...);
+- se respeta la mayúscula de la palabra («Corrieron» → «Anduvieron»).
+
+El tesauro no distingue acepciones por contexto: «banco» del parque también da «escollo» o «edicto», y las
+acepciones van separadas para elegir. Antónimos casi no tiene (20 marcados con `(Antónimo)`, no todos
+correctos); se devuelven aparte.
 
 Las reglas que proponen otra forma de una palabra («Habían» → «Había», «Los niño» → «Los niños»)
 sintetizan sobre el diccionario del tokenizer, con un índice de las formas de cada lema que el servidor
@@ -55,6 +79,7 @@ El puerto por defecto es 8011 para poder convivir con LanguageTool en el 8010.
 | `/complete` | GET, POST (form o JSON) | `text` (texto hasta el cursor), `cursor` (opcional, en caracteres), `limit` (10), `tag` (prefijo de etiqueta EAGLES, p. ej. `VMIP3P`), `context` (`true`), `validate` (`false`) |
 | `/v2/languages` | GET | — |
 | `/v2/words` | GET | — (las palabras de `--dictionary`; sin cuentas de usuario) |
+| `/synonyms` | GET, POST (form o JSON) | `text`, `offset` (en caracteres: la palabra que lo contiene o la que acaba ahí; `0`) |
 | `/rules` | GET | — (ids de las reglas cargadas, como los nombra LanguageTool) |
 | `/health` | GET | — |
 
@@ -84,6 +109,26 @@ Respuesta de `/complete` (abreviada):
 ```
 
 `start`/`end` son posiciones en caracteres del prefijo que hay que reemplazar.
+
+```bash
+curl -s localhost:8011/synonyms --data-urlencode "text=Ayer vino mi hermano" --data-urlencode offset=5
+```
+
+Respuesta de `/synonyms` (abreviada): una entrada por lectura de la palabra con entrada en el tesauro
+(primero las que encajan con las palabras anteriores), con los sinónimos por acepción. `form` es lo que hay
+que escribir; `lemma`, la entrada del tesauro; `note`, sus notas («fig.», «NoRAE», «p. us.»).
+
+```json
+{
+  "word": "vino", "start": 5, "end": 9,
+  "readings": [
+    { "lemma": "venir", "pos": "VMIS3S0", "antonyms": [],
+      "senses": [
+        [ { "form": "acudió", "lemma": "acudir", "pos": "VMIS3S0" },
+          { "form": "se presentó", "lemma": "presentarse", "pos": "VMIS3S0" } ] ] }
+  ]
+}
+```
 
 ## Doom Emacs
 

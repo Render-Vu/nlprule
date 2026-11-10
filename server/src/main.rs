@@ -1,7 +1,8 @@
 //! HTTP server exposing nlprule as
 //! - `/v2/check`: a subset of the LanguageTool HTTP API, so LanguageTool clients (e.g. flycheck-languagetool,
 //!   langtool.el) can use nlprule by changing only the server URL;
-//! - `/complete`: grammar-aware word completion.
+//! - `/complete`: grammar-aware word completion;
+//! - `/synonyms`: synonyms of a word in its sentence, inflected like it.
 
 mod check;
 mod dictionary;
@@ -13,6 +14,8 @@ use nlprule::{
     complete::{Completer, CompletionOptions, Frequencies},
     native::NativeRules,
     spell::{PersonalDictionary, Speller},
+    thesaurus::Thesaurus,
+    types::Token,
     Rules, Tokenizer,
 };
 use serde_json::{json, Value};
@@ -35,6 +38,8 @@ pub struct State {
     pub frequencies: Option<Arc<Frequencies>>,
     /// The user's words for the spell checker (`--dictionary`).
     pub dictionary: Option<DictionaryFiles>,
+    /// For `/synonyms` (`--thesaurus`, or `<lang>_thesaurus.txt` next to the rules binary).
+    pub thesaurus: Option<Thesaurus>,
     pub language: String,
 }
 
@@ -194,6 +199,57 @@ fn complete(state: &State, params: &Params) -> Result<Value, HttpError> {
         .map_err(|e| HttpError(500, e.to_string()))
 }
 
+/// The synonyms of the word at `offset` (in characters; also right after the word) of `text`.
+fn synonyms(state: &State, params: &Params) -> Result<Value, HttpError> {
+    let thesaurus = state.thesaurus.as_ref().ok_or_else(|| {
+        HttpError(
+            503,
+            "no thesaurus loaded (--thesaurus, or <lang>_thesaurus.txt next to the rules binary)"
+                .into(),
+        )
+    })?;
+    let text = params
+        .get("text")
+        .ok_or_else(|| bad_request("missing parameter: text"))?;
+    let offset: usize = match params.get("offset") {
+        Some(offset) => offset
+            .parse()
+            .map_err(|_| bad_request("offset must be a number"))?,
+        None => 0,
+    };
+
+    let is_word = |token: &Token| {
+        token
+            .word()
+            .text()
+            .as_str()
+            .chars()
+            .any(char::is_alphanumeric)
+    };
+    for sentence in state.tokenizer.pipe(text) {
+        let tokens = sentence.tokens();
+        let index = tokens
+            .iter()
+            .position(|t| is_word(t) && t.span().char().contains(&offset))
+            .or_else(|| {
+                tokens
+                    .iter()
+                    .position(|t| is_word(t) && t.span().char().end == offset)
+            });
+        if let Some(index) = index {
+            let token = &tokens[index];
+            let span = token.span().char();
+            return Ok(json!({
+                "word": token.word().text().as_str(),
+                "start": span.start,
+                "end": span.end,
+                "readings": thesaurus.lookup(&sentence, index),
+            }));
+        }
+    }
+    Err(bad_request(format!("no word at offset {}", offset)))
+}
+
 fn route(state: &State, request: &mut Request) -> Result<Value, HttpError> {
     let path = request.url().split('?').next().unwrap_or("").to_string();
 
@@ -244,12 +300,17 @@ fn route(state: &State, request: &mut Request) -> Result<Value, HttpError> {
             let params = read_params(request)?;
             complete(state, &params)
         }
+        (Method::Get, "/synonyms") | (Method::Post, "/synonyms") => {
+            let params = read_params(request)?;
+            synonyms(state, &params)
+        }
         (_, "/health")
         | (_, "/rules")
         | (_, "/v2/languages")
         | (_, "/v2/check")
         | (_, "/v2/words")
-        | (_, "/complete") => Err(HttpError(405, "method not allowed".into())),
+        | (_, "/complete")
+        | (_, "/synonyms") => Err(HttpError(405, "method not allowed".into())),
         _ => Err(HttpError(404, format!("not found: {}", path))),
     }
 }
@@ -353,6 +414,17 @@ fn main() {
                      work). Read again when it changes; it may not exist yet. Can be repeated.",
                 ),
         )
+        .arg(
+            Arg::new("thesaurus")
+                .long("thesaurus")
+                .takes_value(true)
+                .multiple_occurrences(true)
+                .help(
+                    "Thesaurus for /synonyms in the MyThes format of LibreOffice (th_*_v2.dat). Can be \
+                     repeated, the entries are joined. Default: <lang>_thesaurus.txt next to the rules \
+                     binary, if it exists.",
+                ),
+        )
         .arg(Arg::new("replace").long("replace").takes_value(true).help(
             "Simple replacements for the native rules (LanguageTool replace.txt). \
                      Default: <lang>_replace.txt next to the rules binary, if it exists.",
@@ -407,22 +479,54 @@ fn main() {
         log::warn!("--dictionary is only used by the spell checker, which exists only for Spanish");
     }
 
+    let tokenizer = Tokenizer::new(value("tokenizer")).expect("can load tokenizer");
+    let rules = Rules::new(value("rules")).expect("can load rules");
+    let native = load_native(
+        value("language"),
+        value("rules"),
+        matches.value_of("replace"),
+        spelling_frequencies,
+        dictionary.as_ref().map(|files| files.dictionary.clone()),
+    );
+    // the index of the forms of each lemma, for the rules which synthesize forms ("Habían" -> "Había")
+    tokenizer.tagger().prepare_synthesis();
+
+    let default_thesaurus =
+        Path::new(value("rules")).with_file_name(format!("{}_thesaurus.txt", value("language")));
+    let thesaurus_paths: Vec<PathBuf> = match matches.values_of("thesaurus") {
+        Some(paths) => paths.map(PathBuf::from).collect(),
+        None if default_thesaurus.exists() => vec![default_thesaurus],
+        None => Vec::new(),
+    };
+    // after the rest: freeing its file buffer raises glibc's dynamic mmap threshold, so the large
+    // temporary buffers of loading the tokenizer would go to the heap and fragment it (a few MB more RSS)
+    let thesaurus = (!thesaurus_paths.is_empty()).then(|| {
+        let files = thesaurus_paths.iter().map(|path| {
+            File::open(path)
+                .unwrap_or_else(|e| panic!("can open thesaurus {}: {}", path.display(), e))
+        });
+        let thesaurus = Thesaurus::from_readers(files).expect("can read thesaurus");
+        let paths: Vec<_> = thesaurus_paths
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect();
+        info!(
+            "{} entries in the thesaurus from {}",
+            thesaurus.len(),
+            paths.join(", ")
+        );
+        thesaurus
+    });
+
     let state = Arc::new(State {
-        tokenizer: Tokenizer::new(value("tokenizer")).expect("can load tokenizer"),
-        rules: Rules::new(value("rules")).expect("can load rules"),
-        native: load_native(
-            value("language"),
-            value("rules"),
-            matches.value_of("replace"),
-            spelling_frequencies,
-            dictionary.as_ref().map(|files| files.dictionary.clone()),
-        ),
+        tokenizer,
+        rules,
+        native,
         frequencies,
         dictionary,
+        thesaurus,
         language: value("language").to_string(),
     });
-    // the index of the forms of each lemma, for the rules which synthesize forms ("Habían" -> "Había")
-    state.tokenizer.tagger().prepare_synthesis();
     release_free_memory();
     info!("loaded in {:.2?}", start.elapsed());
 

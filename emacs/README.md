@@ -28,7 +28,9 @@ cargo run --release -p nlprule-server -- -t storage/es_tokenizer.bin -r storage/
 `packages.el`, desde una copia local del repositorio:
 
 ```elisp
-(package! nlprule-complete :recipe (:local-repo "~/src/nlprule" :files ("emacs/nlprule-complete.el")))
+(package! nlprule-complete
+  :recipe (:local-repo "~/src/nlprule"
+           :files ("emacs/nlprule-complete.el" "emacs/nlprule-synonyms.el")))
 ```
 
 o directamente desde GitHub (mientras no esté en `master`, con la rama del fork):
@@ -36,7 +38,7 @@ o directamente desde GitHub (mientras no esté en `master`, con la rama del fork
 ```elisp
 (package! nlprule-complete
   :recipe (:host github :repo "render-vu/nlprule" :branch "claude/zealous-davinci-5xtggo"
-           :files ("emacs/nlprule-complete.el")))
+           :files ("emacs/nlprule-complete.el" "emacs/nlprule-synonyms.el")))
 ```
 
 `config.el`:
@@ -53,6 +55,12 @@ o directamente desde GitHub (mientras no esté en `master`, con la rama del fork
   (setq corfu-auto t
         corfu-auto-prefix 2
         corfu-auto-delay 0.15))
+
+;; sinónimos en SPC s T, en lugar del «Thesaurus» de Doom
+(use-package! nlprule-synonyms
+  :commands nlprule-synonyms)
+(map! :leader (:prefix-map ("s" . "search")
+               :desc "Sinónimos (nlprule)" "T" #'nlprule-synonyms))
 ```
 
 Después: `doom sync` y reiniciar Emacs. `M-x nlprule-complete-status` comprueba
@@ -83,6 +91,25 @@ si el servidor responde.
 - Cada petición tarda ~10 ms desde Emacs. Para ello no usa
   `url-retrieve-synchronously` (sondea cada 50 ms) y desactiva keep-alive (en una
   conexión reutilizada, el ACK retardado añade ~40 ms por respuesta).
+
+## Sinónimos (`nlprule-synonyms.el`)
+
+`M-x nlprule-synonyms` sustituye la palabra del cursor por un sinónimo que encaja en la frase: el servidor
+(`/synonyms`, ver [server/README.md](../server/README.md)) los devuelve ya conjugados y con la concordancia
+del contexto, así que se insertan tal cual.
+
+```
+Los años corrieron deprisa   →  correr, verbo · acepción 1:  anduvieron  andar · transcurrieron · pasaron
+                                correr, verbo · acepción 2:  aceleraron · se apresuraron  apresurarse · ...
+Es una casa grande           →  gigantesca  gigantesco · enorme · colosal · ...
+Me senté en un banco         →  banqueta  otro género · taburete · asiento · ...
+```
+
+Los candidatos van agrupados por lectura y acepción (vertico y la interfaz de completado de Emacs muestran
+los grupos), con los antónimos al final; la anotación da la entrada del tesauro cuando difiere de la forma,
+sus notas y si el sustantivo cambia de género. En un buffer de solo lectura, la palabra elegida va al
+kill ring. Envía el párrafo de la palabra (como mucho `nlprule-synonyms-context-chars`, 600, a cada lado) y
+espera `nlprule-synonyms-timeout` (2 s).
 
 ## Opciones
 
@@ -124,7 +151,8 @@ Para el diccionario personal del corrector, añadir `--dictionary` con el archiv
 ## Tests
 
 ```bash
-emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el -f ert-run-tests-batch-and-exit
+LANG=C.UTF-8 emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el \
+  -l emacs/nlprule-synonyms-tests.el -f ert-run-tests-batch-and-exit
 ```
 
 Los tests de integración se ejecutan si el servidor responde en

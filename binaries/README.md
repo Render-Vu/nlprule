@@ -53,3 +53,15 @@ Spanish speller (`org/languagetool/resource/es/hunspell/`, LanguageTool 6.8, LGP
 `nlprule::spell`. `es/es_freq.txt.gz` has the frequency classes of the forms of the `spanish-pos-dict` 2.5
 dictionary (LGPLv2.1, as the binaries), as `form 2^class` lines for the forms above the lowest class, made
 with `build/dict_frequencies.py` (see its docstring). `scripts/download_es.sh` installs all of them.
+
+`es/es_thesaurus.txt.gz` is the Spanish thesaurus of LibreOffice, OpenThesaurus-es by Marcelo Garrone
+(snapshot of 2012-01-11, LGPLv2.1), used by `nlprule::thesaurus` for the `/synonyms` endpoint of
+`nlprule-server`. It is `es/th_es_v2.dat` of the [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries)
+(the same file as `th_es_ES_v2.dat` in Debian's `mythes-es`, sha256
+`ee0b7ad7dfede636aa5d5509cbbcbab59bef4cb8cbdff01f9528b15bd139b889`) converted to UTF-8, with the
+antonym mark fixed (the original has a replacement character in `Ant?nimo`):
+
+```bash
+iconv -f latin1 -t utf-8 th_es_v2.dat \
+  | sed -e '1s/^ISO8859-1$/UTF-8/' -e 's/Antï¿½nimo/Antónimo/g' | gzip -9n > es/es_thesaurus.txt.gz
+```

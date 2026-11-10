@@ -49,9 +49,10 @@ for lang in "${LANGS[@]}"; do
     mv "$DIR/$file.tmp" "$DIR/$file"
   done
   # data of the native rules, only in this fork: simple replacements (LanguageTool replace.txt), the word
-  # lists of the speller (spelling.txt, prohibit.txt, ignore.txt) and the frequencies of the dictionary
+  # lists of the speller (spelling.txt, prohibit.txt, ignore.txt), the frequencies of the dictionary and
+  # the thesaurus of LibreOffice (for /synonyms)
   [ "$UPSTREAM" -eq 1 ] && continue
-  for name in replace spelling prohibit ignore freq; do
+  for name in replace spelling prohibit ignore freq thesaurus; do
     file="${lang}_${name}.txt"
     src="$ROOT/binaries/$lang/$file"
     [ -f "$src" ] || [ -f "$src.gz" ] || continue
