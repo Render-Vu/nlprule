@@ -14,7 +14,8 @@ use crate::rule::engine::composition::*;
 use crate::rule::engine::*;
 use crate::rule::grammar::*;
 use crate::rule::match_filter::{
-    AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, MatchFilter, TokenRef,
+    AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, MatchFilter,
+    PostponedAdjectiveConcordance, TokenRef,
 };
 use crate::rule::{id::Index, DisambiguationRule, Rule, Unification};
 
@@ -1013,6 +1014,13 @@ fn parse_filter(filter: &structure::Filter, info: &BuildInfo) -> Result<MatchFil
                 pairs: info.confusion_pairs.clone(),
             }))
         }
+        "PostponedAdjectiveConcordanceFilter" => Ok(MatchFilter::PostponedAdjectiveConcordance(
+            PostponedAdjectiveConcordance {
+                add_comma: args
+                    .get("addComma")
+                    .map_or(false, |x| x.eq_ignore_ascii_case("true")),
+            },
+        )),
         _ => Err(Error::Unimplemented(format!(
             "filter {} is not implemented.",
             class

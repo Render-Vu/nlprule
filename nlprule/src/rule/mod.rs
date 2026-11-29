@@ -379,6 +379,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
 
             // a filter may change the message, so it is built first for those rules
             let mut message = None;
+            let mut start_back = 0;
             if let Some(filter) = &rule.filter {
                 let tokens = pattern_tokens(&graph, sentence, rule.engine.parts());
                 let input = match_filter::FilterInput {
@@ -387,9 +388,14 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                     graph: &graph,
                     sentence,
                 };
-                let mut text = rule.message.apply_message(sentence, &graph, start, end);
-                replacements = filter.apply(&input, replacements, &mut text, sentence.tagger())?;
-                message = Some(text);
+                let mut changes = match_filter::FilterChanges {
+                    message: rule.message.apply_message(sentence, &graph, start, end),
+                    start_back: 0,
+                };
+                replacements =
+                    filter.apply(&input, replacements, &mut changes, sentence.tagger())?;
+                message = Some(changes.message);
+                start_back = changes.start_back;
             }
 
             let start = if !replacements.is_empty()
@@ -414,6 +420,22 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                 }
             } else {
                 start_group.span.start()
+            };
+            // a filter moved the start back some chars (the text before the match)
+            let start = if start_back > 0 {
+                let offset = start.byte - sentence.span().start().byte;
+                let bytes: usize = sentence.text()[..offset]
+                    .chars()
+                    .rev()
+                    .take(start_back)
+                    .map(char::len_utf8)
+                    .sum();
+                let mut moved = start;
+                moved.byte -= bytes;
+                moved.char -= sentence.text()[offset - bytes..offset].chars().count();
+                moved
+            } else {
+                start
             };
             let end = end_group.span.end();
 

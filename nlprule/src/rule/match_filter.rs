@@ -12,6 +12,16 @@ use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod postponed;
+
+/// What a filter changes of a match besides its replacements.
+pub(crate) struct FilterChanges {
+    /// The message, already built.
+    pub(crate) message: String,
+    /// Chars to move the start of the match back (`setOffsetPosition(getFromPos() - n, ...)`).
+    pub(crate) start_back: usize,
+}
+
 /// What a filter sees of a match.
 pub(crate) struct FilterInput<'a, 't> {
     /// The tokens of the match as in [TokenRef].
@@ -355,28 +365,67 @@ impl ConfusionCheck {
     }
 }
 
+/// `PostponedAdjectiveConcordanceFilter` of LanguageTool (Spanish): an adjective after nouns that it
+/// does not agree with; suggests the forms that agree (the rules have no suggestion of their own).
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub(crate) struct PostponedAdjectiveConcordance {
+    /// `addComma:true`: the first suggestion puts a comma before the adjective.
+    pub(crate) add_comma: bool,
+}
+
+impl PostponedAdjectiveConcordance {
+    fn apply(
+        &self,
+        input: &FilterInput,
+        changes: &mut FilterChanges,
+        tagger: &Tagger,
+    ) -> Option<Vec<String>> {
+        // `patternTokenPos`: the first token of the match in the sentence (0 is the sentence start)
+        let sent_start = input.sentence.index(0);
+        let first = input
+            .tokens
+            .iter()
+            .find(|x| !std::ptr::eq(**x, sent_start))?;
+        let i = input
+            .sentence
+            .iter()
+            .position(|x| std::ptr::eq(x, *first))?;
+        let suggestions = postponed::suggestions(input, i, self.add_comma, tagger)?;
+        if self.add_comma {
+            changes.start_back = 1;
+        }
+        Some(suggestions)
+    }
+}
+
 /// A filter of a rule. New variants go at the end to keep existing binaries valid.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(crate) enum MatchFilter {
     AdvancedSynthesizer(AdvancedSynthesizer),
     ConfusionCheck(ConfusionCheck),
+    PostponedAdjectiveConcordance(PostponedAdjectiveConcordance),
 }
 
 impl MatchFilter {
     /// Runs the filter on a match. `None` drops the match, otherwise the new replacements; it may
-    /// change the `message`.
+    /// change the message and the start of the match (`changes`).
     pub(crate) fn apply(
         &self,
         input: &FilterInput,
         replacements: Vec<String>,
-        message: &mut String,
+        changes: &mut FilterChanges,
         tagger: &Tagger,
     ) -> Option<Vec<String>> {
         match self {
             MatchFilter::AdvancedSynthesizer(filter) => {
                 filter.apply(input.tokens, input.marker_start, replacements, tagger)
             }
-            MatchFilter::ConfusionCheck(filter) => filter.apply(input, replacements, message),
+            MatchFilter::ConfusionCheck(filter) => {
+                filter.apply(input, replacements, &mut changes.message)
+            }
+            MatchFilter::PostponedAdjectiveConcordance(filter) => {
+                filter.apply(input, changes, tagger)
+            }
         }
     }
 }

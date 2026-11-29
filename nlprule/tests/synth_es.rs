@@ -172,6 +172,41 @@ fn confusion_check_filter() {
 }
 
 #[test]
+fn postponed_adjective_concordance_filter() {
+    // PostponedAdjectiveConcordanceFilter, checked against LanguageTool 6.8
+    let first = |text: &str| {
+        TOKENIZER
+            .pipe(text)
+            .flat_map(|sentence| RULES.apply_all(&sentence))
+            .find(|s| s.source().split('/').nth(1) == Some("AGREEMENT_POSTPONED_ADJ"))
+            .map(|s| (s.span().char().clone(), s.replacements().to_vec()))
+    };
+    assert_eq!(
+        first("Compré unos zapatos negra."),
+        Some((20..25, vec!["negros".to_string()]))
+    );
+    assert_eq!(
+        first("La casa del pueblo blancas."),
+        Some((19..26, vec!["blanco".to_string(), "blanca".to_string()]))
+    );
+    assert_eq!(
+        first("El impulso motriz."),
+        Some((11..17, vec!["motor".to_string()]))
+    );
+    // addComma: the match starts one char before (the space)
+    assert_eq!(
+        first("Disculpe el retraso maestra."),
+        Some((
+            19..27,
+            vec![", maestra".to_string(), " maestro".to_string()]
+        ))
+    );
+    // agreeing with a noun before
+    assert_eq!(first("Compré unos zapatos negros."), None);
+    assert_eq!(first("La casa del pueblo blanca."), None);
+}
+
+#[test]
 fn rules_without_suggestion() {
     // only a message, as in LanguageTool
     assert_eq!(

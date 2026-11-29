@@ -16,6 +16,9 @@
 {"id": "concordancia-4", "cat": "concordancia", "text": "La problema es muy grave.", "errors": [{"span": "La problema", "fix": "El problema"}]}
 {"id": "concordancia-5", "cat": "concordancia", "text": "Mis amigos viene a cenar esta noche.", "errors": [{"span": "viene", "fix": "vienen"}]}
 {"id": "concordancia-6", "cat": "concordancia", "text": "El agua está frío.", "errors": [{"span": "frío", "fix": "fría"}]}
+{"id": "concordancia-pospuesto-1", "cat": "concordancia", "text": "Tiene los ojos azul.", "errors": [{"span": "azul", "fix": "azules"}]}
+{"id": "concordancia-pospuesto-2", "cat": "concordancia", "text": "Llevaba una falda muy cortos.", "errors": [{"span": "cortos", "fix": "corta"}]}
+{"id": "concordancia-pospuesto-3", "cat": "concordancia", "text": "Vivo en una casa antiguo.", "errors": [{"span": "antiguo", "fix": "antigua"}]}
 {"id": "sino-2", "cat": "sino / si no", "text": "No quiero té sino no hay café.", "errors": [{"span": "sino", "fix": "si no"}]}
 {"id": "tilde-el-1", "cat": "tilde diacrítica", "text": "Se lo di a el ayer.", "errors": [{"span": "el", "fix": "él"}]}
 {"id": "tilde-tu-1", "cat": "tilde diacrítica", "text": "Tu eres mi mejor amigo.", "errors": [{"span": "Tu", "fix": "Tú"}]}
@@ -81,3 +84,5 @@
 {"id": "ok-21", "cat": "correcta", "text": "Yo termino el trabajo hoy.", "errors": []}
 {"id": "ok-22", "cat": "correcta", "text": "Deposito el dinero cada mes.", "errors": []}
 {"id": "ok-23", "cat": "correcta", "text": "No practico ningún deporte.", "errors": []}
+{"id": "ok-24", "cat": "correcta", "text": "Me regaló una bufanda de lana roja.", "errors": []}
+{"id": "ok-25", "cat": "correcta", "text": "Tengo un coche y una moto nuevos.", "errors": []}
