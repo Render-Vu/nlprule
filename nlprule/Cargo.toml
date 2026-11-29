@@ -106,3 +106,7 @@ required-features = ["bin"]
 [[bin]]
 name = "test_disambiguation"
 required-features = ["bin"]
+
+[[bin]]
+name = "synonyms"
+required-features = ["bin"]

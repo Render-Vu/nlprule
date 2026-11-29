@@ -8,6 +8,10 @@ nlprule» (Claude Docs, https://claude.ai/artifact/T4K2qF5axjog57GtiANmbe).
 
 Trabajo en la rama `claude/zealous-davinci-5xtggo` (sin PR todavía).
 
+Solo en local (excluidos en `.git/info/exclude`, sin copia en GitHub): `references/decisiones.md` y
+`references/deliberaciones.md` (IDs `D-nn`, `DL-nn`, `P-nn`; añadir una entrada por cada decisión nueva) y la
+documentación interna en HTML, `docs/` (`python3 docs/build.py`, `--api` para rustdoc; comprueba los enlaces).
+
 ## Puesta en marcha
 
 ```bash
@@ -16,6 +20,7 @@ cargo build --release -p nlprule-server
 cargo build --release -p nlprule --features bin --bins
 ./target/release/nlprule-server -t storage/es_tokenizer.bin -r storage/es_rules.bin   # :8011
 ./target/release/complete -t storage/es_tokenizer.bin "Los niños jue"
+./target/release/synonyms -t storage/es_tokenizer.bin anduvieron
 ```
 
 LanguageTool de referencia en :8010 (Docker `erikvl87/languagetool`, o el standalone:
@@ -60,6 +65,7 @@ varias veces) (LanguageTool en Docker: ~750 MiB); carga en ~2 s.
 | `build/dict_frequencies.py` | frecuencias de las formas a partir del diccionario de morfologik (`binaries/es/es_freq.txt.gz`) |
 | `nlprule/src/complete/` | Autocompletado: `mod.rs` (Completer, ranking), `context.rs` (reglas EAGLES de concordancia), `freq.rs` (frecuencias en FST) |
 | `nlprule/src/bin/complete.rs` | CLI de autocompletado |
+| `nlprule/src/bin/synonyms.rs` | CLI de sinónimos: `synonyms -t storage/es_tokenizer.bin [-w palabra] "frase"` (última palabra por defecto; sin texto, interactivo con `frase \| palabra`; `--json`) |
 | `server/` | `nlprule-server`: `/v2/check` compatible con LanguageTool, `/complete`, `/synonyms`, `/rules`, `/v2/words`, `/health`; `dictionary.rs` relee el diccionario personal cuando cambia |
 | `emacs/nlprule-complete.el` | capf para corfu; tests ERT en `emacs/nlprule-complete-tests.el` |
 | `emacs/nlprule-synonyms.el` | comando `nlprule-synonyms` (sustituye la palabra del cursor; `SPC s T` en la config de Doom), usa el transporte de `nlprule-complete`; tests en `emacs/nlprule-synonyms-tests.el` |
