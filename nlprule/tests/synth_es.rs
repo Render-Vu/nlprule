@@ -218,3 +218,28 @@ fn rules_without_suggestion() {
         vec![Vec::<String>::new()]
     );
 }
+
+#[test]
+fn suppress_misspelled_suggestions_filter() {
+    // SpanishSuppressMisspelledSuggestionsFilter: the suggestions must be correct words
+    let speller = nlprule::spell::Speller::new();
+    let with = |text: &str, speller: Option<&nlprule::spell::Speller>| -> Vec<Vec<String>> {
+        TOKENIZER
+            .pipe(text)
+            .flat_map(|sentence| RULES.apply_all_with(&sentence, speller))
+            .filter(|s| s.source().split('/').nth(1) == Some("NO_SEPARADO"))
+            .map(|s| s.replacements().to_vec())
+            .collect()
+    };
+    assert_eq!(
+        with("Eso es fito-sanitario.", Some(&speller)),
+        vec![vec!["fitosanitario".to_string()]]
+    );
+    // "fitoxqzw" is not a word: no suggestion left, no match
+    assert!(with("Eso es fito-xqzw.", Some(&speller)).is_empty());
+    // without a speller nothing is misspelled, as in LanguageTool
+    assert_eq!(
+        with("Eso es fito-xqzw.", None),
+        vec![vec!["fitoxqzw".to_string()]]
+    );
+}

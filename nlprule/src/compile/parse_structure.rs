@@ -15,7 +15,7 @@ use crate::rule::engine::*;
 use crate::rule::grammar::*;
 use crate::rule::match_filter::{
     AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, MatchFilter,
-    PostponedAdjectiveConcordance, TokenRef,
+    PostponedAdjectiveConcordance, SuppressMisspelledSuggestions, TokenRef,
 };
 use crate::rule::{id::Index, DisambiguationRule, Rule, Unification};
 
@@ -1021,6 +1021,19 @@ fn parse_filter(filter: &structure::Filter, info: &BuildInfo) -> Result<MatchFil
                     .map_or(false, |x| x.eq_ignore_ascii_case("true")),
             },
         )),
+        "SpanishSuppressMisspelledSuggestionsFilter" => {
+            if args.contains_key("SuppressPostag") {
+                return Err(Error::Unimplemented(
+                    "SpanishSuppressMisspelledSuggestionsFilter with SuppressPostag".into(),
+                ));
+            }
+            Ok(MatchFilter::SuppressMisspelledSuggestions(
+                SuppressMisspelledSuggestions {
+                    // `suppressMatch` is required; only "false" keeps the match without replacements
+                    suppress_match: !get("suppressMatch")?.eq_ignore_ascii_case("false"),
+                },
+            ))
+        }
         _ => Err(Error::Unimplemented(format!(
             "filter {} is not implemented.",
             class

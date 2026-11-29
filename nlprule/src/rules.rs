@@ -7,6 +7,7 @@ use crate::{
     rule::match_filter::{ConfusionPairs, MatchFilter},
     rule::MatchSentence,
     rule::Rule,
+    spell::Speller,
     tokenizer::Tokenizer,
     Error,
 };
@@ -135,6 +136,13 @@ impl Rules {
     /// without removing those that overlap: for callers that resolve overlaps themselves, as
     /// LanguageTool does with rule priorities.
     pub fn apply_all(&self, sentence: &Sentence) -> Vec<Suggestion> {
+        self.apply_all_with(sentence, None)
+    }
+
+    /// As [Rules::apply_all], with a spell checker for the rule filters which need one (LanguageTool's
+    /// `FindSuggestionsFilter`, `SpanishSuppressMisspelledSuggestionsFilter`, ...). Without it, they act
+    /// as LanguageTool without a speller.
+    pub fn apply_all_with(&self, sentence: &Sentence, speller: Option<&Speller>) -> Vec<Suggestion> {
         let sentence = MatchSentence::new(sentence);
 
         let mut output: Vec<(usize, Suggestion)> = self
@@ -143,7 +151,7 @@ impl Rules {
             .enumerate()
             .filter(|(_, rule)| rule.enabled())
             .map(|(i, rule)| {
-                rule.apply(&sentence)
+                rule.apply_with(&sentence, speller)
                     .map(|suggestion| (i, suggestion))
                     .collect::<Vec<_>>()
             })

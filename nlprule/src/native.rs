@@ -198,7 +198,7 @@ impl NativeRules {
     /// ([clean_overlapping]).
     pub fn apply_with(&self, sentence: &Sentence, rules: &Rules) -> Vec<Suggestion> {
         let mut output = self.apply_all(sentence);
-        output.extend(rules.apply_all(sentence));
+        output.extend(rules.apply_all_with(sentence, self.speller.as_ref()));
         clean_overlapping(same_rule_group(output))
     }
 

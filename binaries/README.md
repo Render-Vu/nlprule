@@ -34,15 +34,15 @@ RUST_LOG=warn ./target/release/compile --build-dir data/es \
 
 With a standalone LanguageTool (and Java) instead, pass its directory as `--lt_dir`. The first
 compilation takes about 15 minutes, almost all of it building `data/es/regex_cache.bin`; later ones
-take about a minute. Results: 706 disambiguation rules (all pass their examples), 1501 grammar rules
-(1477 pass all their examples). The rules file keeps the filters of the rules (`<filter>`) in a
+take about a minute. Results: 706 disambiguation rules (all pass their examples), 1522 grammar rules
+(1498 pass all their examples). The rules file keeps the filters of the rules (`<filter>`) in a
 section after the rules, and the tables they share (`confusion_pairs.txt` of LanguageTool, copied to the
 build directory by `make_build_dir.py`) in another one after it; older code ignores both. sha256 of the
 uncompressed files:
 
 ```
-f384b4713f2a0d6396c5f9340544c17c928ffd1cad5379006af2be44daec2f5d  es_tokenizer.bin
-49a74f6ac3006f6ac0d8a5c034e128ce9e73b3ac6e6d1b53521c44a9c0c030cc  es_rules.bin
+aadab9af45603a6483d8f8b53b7be71761dfffa851a55a2e4d35e3d3687129d7  es_tokenizer.bin
+7321a8d9492ac3ffa7241019fb5fecca577ebfa486d63bd8f2b11f4b96752a96  es_rules.bin
 ```
 
 `es/es_replace.txt` is LanguageTool's list of simple replacements for Spanish

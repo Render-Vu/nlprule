@@ -4,6 +4,7 @@
 use super::engine::composition::{GraphId, MatchGraph, MatchSentence};
 use super::grammar::is_special_pos;
 use crate::{
+    spell::Speller,
     tokenizer::tag::Tagger,
     types::*,
     utils::{self, regex::Regex},
@@ -30,6 +31,9 @@ pub(crate) struct FilterInput<'a, 't> {
     pub(crate) marker_start: usize,
     pub(crate) graph: &'a MatchGraph<'t>,
     pub(crate) sentence: &'t MatchSentence<'t>,
+    /// The spell checker, if the caller has one (the filters of LanguageTool which use it act as
+    /// without a speller otherwise).
+    pub(crate) speller: Option<&'a Speller>,
 }
 
 /// A token of the match, as LanguageTool counts them: the sentence tokens from the first to the
@@ -398,12 +402,53 @@ impl PostponedAdjectiveConcordance {
     }
 }
 
+/// `SpanishSuppressMisspelledSuggestionsFilter` (`AbstractSuppressMisspelledSuggestionsFilter` of
+/// LanguageTool): drops the replacements with a misspelled word, and the match if none is left and
+/// `suppressMatch` is true.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub(crate) struct SuppressMisspelledSuggestions {
+    pub(crate) suppress_match: bool,
+}
+
+impl SuppressMisspelledSuggestions {
+    fn apply(
+        &self,
+        input: &FilterInput,
+        replacements: Vec<String>,
+        tagger: &Tagger,
+    ) -> Option<Vec<String>> {
+        // without a speller nothing is misspelled, as in LanguageTool
+        let kept: Vec<String> = match input.speller {
+            Some(speller) => replacements
+                .into_iter()
+                .filter(|x| !has_misspelled_word(speller, tagger, x))
+                .collect(),
+            None => replacements,
+        };
+        if kept.is_empty() && self.suppress_match {
+            None
+        } else {
+            Some(kept)
+        }
+    }
+}
+
+/// Whether a word of `text` is misspelled (LanguageTool splits it with its word tokenizer; the parts
+/// which are not words are never misspelled).
+// TODO: compare with SpanishWordTokenizer for the apostrophes and other separators
+pub(crate) fn has_misspelled_word(speller: &Speller, tagger: &Tagger, text: &str) -> bool {
+    text.split(|c: char| !(c.is_alphanumeric() || matches!(c, '-' | '\'' | '’' | '·')))
+        .filter(|word| !word.is_empty())
+        .any(|word| speller.is_misspelled(tagger, word))
+}
+
 /// A filter of a rule. New variants go at the end to keep existing binaries valid.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(crate) enum MatchFilter {
     AdvancedSynthesizer(AdvancedSynthesizer),
     ConfusionCheck(ConfusionCheck),
     PostponedAdjectiveConcordance(PostponedAdjectiveConcordance),
+    SuppressMisspelledSuggestions(SuppressMisspelledSuggestions),
 }
 
 impl MatchFilter {
@@ -425,6 +470,9 @@ impl MatchFilter {
             }
             MatchFilter::PostponedAdjectiveConcordance(filter) => {
                 filter.apply(input, changes, tagger)
+            }
+            MatchFilter::SuppressMisspelledSuggestions(filter) => {
+                filter.apply(input, replacements, tagger)
             }
         }
     }

@@ -1,5 +1,6 @@
 //! Implementations related to single rules.
 
+use crate::spell::Speller;
 use crate::types::*;
 use crate::{
     filter::{Filter, Filterable},
@@ -351,6 +352,7 @@ pub struct Suggestions<'a, 't> {
     rule: &'a Rule,
     matches: EngineMatches<'a, 't>,
     sentence: &'t MatchSentence<'t>,
+    speller: Option<&'a Speller>,
 }
 
 impl<'a, 't> Iterator for Suggestions<'a, 't> {
@@ -359,6 +361,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
     fn next(&mut self) -> Option<Self::Item> {
         let rule = self.rule;
         let sentence = self.sentence;
+        let speller = self.speller;
         let (start, end) = (self.rule.start, self.rule.end);
 
         self.matches.find_map(|graph| {
@@ -387,6 +390,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                     marker_start: start_group.span.char().start,
                     graph: &graph,
                     sentence,
+                    speller,
                 };
                 let mut changes = match_filter::FilterChanges {
                     message: rule.message.apply_message(sentence, &graph, start, end),
@@ -568,10 +572,21 @@ impl Rule {
     }
 
     pub(crate) fn apply<'a, 't>(&'a self, sentence: &'t MatchSentence<'t>) -> Suggestions<'a, 't> {
+        self.apply_with(sentence, None)
+    }
+
+    /// Applies the rule with a spell checker for the filters that need one (as LanguageTool's
+    /// `FindSuggestionsFilter`); without it, they behave as in LanguageTool without a speller.
+    pub(crate) fn apply_with<'a, 't>(
+        &'a self,
+        sentence: &'t MatchSentence<'t>,
+        speller: Option<&'a Speller>,
+    ) -> Suggestions<'a, 't> {
         Suggestions {
             matches: self.engine.get_matches(sentence, self.start, self.end),
             rule: &self,
             sentence,
+            speller,
         }
     }
 
@@ -584,6 +599,8 @@ impl Rule {
         // shifting the entire sentence must be a no-op as far as the matcher is concerned
         // if the suggestions are shifted back
         let shift_delta = Position { byte: 1, char: 1 };
+        // the filters which use the spell checker see the words of the tagger dictionary
+        let speller = Speller::new();
 
         for test in self.examples.iter() {
             // by convention examples are always considered as one sentence even if the sentencizer would split
@@ -598,7 +615,7 @@ impl Rule {
 
             info!("Sentence: {:#?}", sentence);
             let suggestions: Vec<_> = self
-                .apply(&MatchSentence::new(&sentence))
+                .apply_with(&MatchSentence::new(&sentence), Some(&speller))
                 .map(|s| s.lshift(shift_delta))
                 .collect();
 
