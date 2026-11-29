@@ -67,6 +67,12 @@ def copy_lt_files(out_dir, lt_dir, lang_code, extra_rule_files=()):
                 elif name == sources[0]:
                     logging.warning(f"{source} does not exist.")
 
+    # data of the rule filters (ConfusionCheckFilter), if the language has it
+    for name in ["confusion_pairs.txt"]:
+        source = lt_rule_dir / name
+        if source.exists():
+            copyfile(source, out_dir / name)
+
     # XML files, with entities resolved and canonicalized
     canonicalize(lt_resource_dir / "disambiguation.xml", out_dir / "disambiguation.xml")
     merge_rule_files(

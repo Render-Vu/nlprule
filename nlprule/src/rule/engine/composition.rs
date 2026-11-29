@@ -460,6 +460,11 @@ impl<'t> MatchGraph<'t> {
         &self.groups[self.get_index(id)]
     }
 
+    /// The group of `id`, `None` if the pattern has no such group.
+    pub fn try_by_id(&self, id: GraphId) -> Option<&Group> {
+        self.id_to_idx.get(&id).and_then(|i| self.groups.get(*i))
+    }
+
     pub fn get_index(&self, id: GraphId) -> usize {
         *self
             .id_to_idx

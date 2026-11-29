@@ -24,6 +24,11 @@
 {"id": "tilde-se-1", "cat": "tilde diacrítica", "text": "No se nada de ese asunto.", "errors": [{"span": "se", "fix": "sé"}]}
 {"id": "tilde-mi-1", "cat": "tilde diacrítica", "text": "Este regalo es para mi.", "errors": [{"span": "mi", "fix": "mí"}]}
 {"id": "tilde-aun-1", "cat": "tilde diacrítica", "text": "Aun no ha llegado el tren.", "errors": [{"span": "Aun", "fix": "Aún"}]}
+{"id": "confusion-1", "cat": "nombre o verbo", "text": "Leí el primer capitulo del libro.", "errors": [{"span": "capitulo", "fix": "capítulo"}]}
+{"id": "confusion-2", "cat": "nombre o verbo", "text": "Tengo un deposito en el banco.", "errors": [{"span": "deposito", "fix": "depósito"}]}
+{"id": "confusion-3", "cat": "nombre o verbo", "text": "Las practicas de laboratorio son obligatorias.", "errors": [{"span": "practicas", "fix": "prácticas"}]}
+{"id": "confusion-4", "cat": "nombre o verbo", "text": "Es un echo muy grave.", "errors": [{"span": "echo", "fix": "hecho"}]}
+{"id": "confusion-5", "cat": "nombre o verbo", "text": "La ralla del pantalón está torcida.", "errors": [{"span": "ralla", "fix": "raya"}]}
 {"id": "tilde-que-1", "cat": "interrogativos", "text": "No sé que hacer.", "errors": [{"span": "que", "fix": "qué"}]}
 {"id": "tilde-como-1", "cat": "interrogativos", "text": "¿Como te llamas?", "errors": [{"span": "Como", "fix": "Cómo"}]}
 {"id": "tilde-donde-1", "cat": "interrogativos", "text": "¿Donde está la estación?", "errors": [{"span": "Donde", "fix": "Dónde"}]}
@@ -73,3 +78,6 @@
 {"id": "ok-18", "cat": "correcta", "text": "Hay que ver lo que ha crecido.", "errors": []}
 {"id": "ok-19", "cat": "correcta", "text": "Se lo di a él ayer por la tarde.", "errors": []}
 {"id": "ok-20", "cat": "correcta", "text": "¡Qué alegría verte!", "errors": []}
+{"id": "ok-21", "cat": "correcta", "text": "Yo termino el trabajo hoy.", "errors": []}
+{"id": "ok-22", "cat": "correcta", "text": "Deposito el dinero cada mes.", "errors": []}
+{"id": "ok-23", "cat": "correcta", "text": "No practico ningún deporte.", "errors": []}

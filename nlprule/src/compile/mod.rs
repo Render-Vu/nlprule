@@ -20,6 +20,7 @@ use crate::{
 use log::info;
 
 use self::parse_structure::{BuildInfo, RegexCache};
+use crate::rule::match_filter::ConfusionPairs;
 use thiserror::Error;
 
 mod impls;
@@ -38,6 +39,7 @@ struct BuildFilePaths {
     common_words_path: PathBuf,
     regex_cache_path: PathBuf,
     srx_path: PathBuf,
+    confusion_pairs_path: PathBuf,
 }
 
 impl BuildFilePaths {
@@ -54,6 +56,7 @@ impl BuildFilePaths {
             common_words_path: p.join("common.txt"),
             regex_cache_path: p.join("regex_cache.bin"),
             srx_path: p.join("segment.srx"),
+            confusion_pairs_path: p.join("confusion_pairs.txt"),
         }
     }
 }
@@ -190,6 +193,16 @@ pub fn compile(
         skip_unsupported,
     )?;
     tokenizer.to_writer(tokenizer_dest)?;
+
+    if paths.confusion_pairs_path.exists() {
+        info!(
+            "{} exists. Reading confusion pairs.",
+            paths.confusion_pairs_path.display()
+        );
+        let pairs = ConfusionPairs::parse(&fs::read_to_string(&paths.confusion_pairs_path)?)
+            .map_err(Error::Unexpected)?;
+        build_info.set_confusion_pairs(pairs);
+    }
 
     info!("Creating grammar rules.");
     let rules = Rules::from_xml(&paths.grammar_path, &mut build_info, rules_lang_options);

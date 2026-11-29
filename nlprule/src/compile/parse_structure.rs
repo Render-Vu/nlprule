@@ -13,7 +13,9 @@ use crate::rule::engine::composition::concrete::*;
 use crate::rule::engine::composition::*;
 use crate::rule::engine::*;
 use crate::rule::grammar::*;
-use crate::rule::match_filter::{AdvancedSynthesizer, MatchFilter, TokenRef};
+use crate::rule::match_filter::{
+    AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, MatchFilter, TokenRef,
+};
 use crate::rule::{id::Index, DisambiguationRule, Rule, Unification};
 
 // this is set arbitrarily at the moment, could be an option
@@ -53,6 +55,7 @@ impl RegexCache {
 pub(crate) struct BuildInfo {
     tagger: Arc<Tagger>,
     regex_cache: RegexCache,
+    confusion_pairs: Arc<ConfusionPairs>,
 }
 
 impl BuildInfo {
@@ -60,7 +63,13 @@ impl BuildInfo {
         BuildInfo {
             tagger,
             regex_cache,
+            confusion_pairs: Arc::default(),
         }
+    }
+
+    /// The table of `ConfusionCheckFilter` (`confusion_pairs.txt`).
+    pub fn set_confusion_pairs(&mut self, pairs: ConfusionPairs) {
+        self.confusion_pairs = Arc::new(pairs);
     }
 
     pub fn tagger(&self) -> &Arc<Tagger> {
@@ -700,7 +709,11 @@ impl Rule {
         data: structure::Rule,
         info: &mut BuildInfo,
     ) -> Result<Rule, Error> {
-        let filter = data.filter.as_ref().map(parse_filter).transpose()?;
+        let filter = data
+            .filter
+            .as_ref()
+            .map(|x| parse_filter(x, info))
+            .transpose()?;
 
         let (engine, start, end) = match (&data.pattern, data.regex) {
             (Some(_), Some(_)) => Err(Error::Unexpected(
@@ -930,7 +943,7 @@ impl Rule {
 }
 
 /// A `<filter>` of a rule: the class of LanguageTool and its `key:value` arguments.
-fn parse_filter(filter: &structure::Filter) -> Result<MatchFilter, Error> {
+fn parse_filter(filter: &structure::Filter, info: &BuildInfo) -> Result<MatchFilter, Error> {
     let class = filter.class.rsplit('.').next().unwrap_or_default();
     let mut args = DefaultHashMap::default();
     for arg in filter.args.split_whitespace() {
@@ -968,6 +981,38 @@ fn parse_filter(filter: &structure::Filter) -> Result<MatchFilter, Error> {
                 .filter(|x| !x.is_empty())
                 .map(|x| x.to_string()),
         })),
+        "ConfusionCheckFilter" => {
+            if info.confusion_pairs.is_empty() {
+                return Err(Error::Unimplemented(
+                    "filter ConfusionCheckFilter needs confusion_pairs.txt in the build dir."
+                        .into(),
+                ));
+            }
+            let form = get("form")?;
+            let form = form
+                .strip_prefix('\\')
+                .and_then(|x| x.parse().ok())
+                .ok_or_else(|| {
+                    Error::Unexpected(format!("filter form must be '\\N', found '{}'", form))
+                })?;
+            Ok(MatchFilter::ConfusionCheck(ConfusionCheck {
+                form: GraphId(form),
+                postag: Regex::from_java_regex(get("postag")?, true, true)?,
+                gender_number_from: args
+                    .get("gendernumberFrom")
+                    .map(|x| {
+                        x.parse::<usize>()
+                            .ok()
+                            .filter(|x| *x >= 1)
+                            .map(TokenRef::Index)
+                            .ok_or_else(|| {
+                                Error::Unexpected(format!("invalid gendernumberFrom '{}'", x))
+                            })
+                    })
+                    .transpose()?,
+                pairs: info.confusion_pairs.clone(),
+            }))
+        }
         _ => Err(Error::Unimplemented(format!(
             "filter {} is not implemented.",
             class

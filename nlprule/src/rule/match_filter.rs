@@ -1,6 +1,7 @@
 //! Filters that run on a match before it becomes a suggestion, like the `<filter>` Java classes of
 //! LanguageTool (`RuleFilter`). They can drop the match or change its replacements.
 
+use super::engine::composition::{GraphId, MatchGraph, MatchSentence};
 use super::grammar::is_special_pos;
 use crate::{
     tokenizer::tag::Tagger,
@@ -9,6 +10,17 @@ use crate::{
 };
 use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// What a filter sees of a match.
+pub(crate) struct FilterInput<'a, 't> {
+    /// The tokens of the match as in [TokenRef].
+    pub(crate) tokens: &'a [&'t Token<'t>],
+    /// The char position where the marked text starts.
+    pub(crate) marker_start: usize,
+    pub(crate) graph: &'a MatchGraph<'t>,
+    pub(crate) sentence: &'t MatchSentence<'t>,
+}
 
 /// A token of the match, as LanguageTool counts them: the sentence tokens from the first to the
 /// last matched one (with the sentence start if the pattern matched it).
@@ -205,26 +217,194 @@ impl AdvancedSynthesizer {
     }
 }
 
+/// `confusion_pairs.txt` of LanguageTool (`ConfusionPairsDataLoader`): for each form (as written
+/// in the file, looked up in lowercase), the correct word and its POS tag, in file order.
+#[derive(Serialize, Deserialize, Debug, Default)]
+pub(crate) struct ConfusionPairs {
+    pub(crate) words: DefaultHashMap<String, Vec<(String, String)>>,
+}
+
+impl ConfusionPairs {
+    /// Parses the `form;correct;POSTAG` lines (`#` starts a comment).
+    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+        let mut words: DefaultHashMap<String, Vec<(String, String)>> = DefaultHashMap::default();
+        for line in text.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            match line.split(';').collect::<Vec<_>>()[..] {
+                [form, correct, postag] => words
+                    .entry(form.to_string())
+                    .or_default()
+                    .push((correct.to_string(), postag.to_string())),
+                _ => return Err(format!("expected 3 ';'-separated parts: '{}'", line)),
+            }
+        }
+        Ok(ConfusionPairs { words })
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+}
+
+/// `StringTools.hasDiacritics` (a letter that NFD decomposes with a combining mark), for the
+/// letters of Latin-1 and Latin Extended-A that occur in Spanish and its loanwords.
+fn has_diacritics(text: &str) -> bool {
+    const LETTERS: &str = "áàâäãåéèêëíìîïóòôöõúùûüñçýÿÁÀÂÄÃÅÉÈÊËÍÌÎÏÓÒÔÖÕÚÙÛÜÑÇÝ";
+    text.chars().any(|c| LETTERS.contains(c))
+}
+
+/// `ConfusionCheckFilter` of LanguageTool (Spanish): if the word of a pattern element is in
+/// [ConfusionPairs] with a tag that matches `postag` (and agrees with the gender and number of
+/// another token, with `gendernumberFrom`), suggests the correct word; otherwise drops the match.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub(crate) struct ConfusionCheck {
+    /// The pattern element (`form:\N`): the text of its last token.
+    pub(crate) form: GraphId,
+    pub(crate) postag: Regex,
+    pub(crate) gender_number_from: Option<TokenRef>,
+    /// Shared by all the filters; stored once, in a section after the [RulesExtra][crate::rules].
+    #[serde(skip)]
+    pub(crate) pairs: Arc<ConfusionPairs>,
+}
+
+lazy_static! {
+    /// The gender and number of the token of `gendernumberFrom`, checked in this order, and the
+    /// tag the correct word must have for each one.
+    static ref GENDER_NUMBER: Vec<(Regex, Regex)> = [
+        (r"[NAPD].+MS.*|V.P..SM", "NC[MC][SN]000|A..[MC][SN].|V.P..SM"),
+        (r"[NAPD].+MP.*|V.P..PM", "NC[MC][PN]000|A..[MC][PN].|V.P..PM"),
+        (r"[NAPD].+FS.*|V.P..SF", "NC[FC][SN]000|A..[FC][SN].|V.P..SF"),
+        (r"[NAPD].+FP.*|V.P..PF", "NC[FC][PN]000|A..[FC][PN].|V.P..PF"),
+        (r"[NAPD].+CP.*|V.P..P.", "NC[MFC][PN]000|A..[MFC][PN].|V.P..P."),
+        (r"[NAPD].+CS.*|V.P..S.", "NC[MFC][SN]000|A..[MFC][SN].|V.P..S."),
+    ]
+    .iter()
+    .map(|(token, desired)| {
+        (
+            Regex::new(format!("^(?:{})$", token)),
+            Regex::new(format!("^(?:{})$", desired)),
+        )
+    })
+    .collect();
+}
+
+impl ConfusionCheck {
+    fn apply(
+        &self,
+        input: &FilterInput,
+        replacements: Vec<String>,
+        message: &mut String,
+    ) -> Option<Vec<String>> {
+        let original = input
+            .graph
+            .try_by_id(self.form)?
+            .tokens(input.sentence)
+            .next_back()?
+            .word()
+            .text()
+            .as_str();
+        let form = original.to_lowercase();
+
+        let desired = match &self.gender_number_from {
+            Some(token_ref) => {
+                let token = token_ref.resolve(input.tokens, input.marker_start)?;
+                let tags = token.word().tags();
+                // LanguageTool: a gendernumberFrom without gender and number gives no suggestion
+                Some(
+                    &GENDER_NUMBER
+                        .iter()
+                        .find(|(regex, _)| tags.iter().any(|x| regex.is_match(x.pos().as_str())))?
+                        .1,
+                )
+            }
+            None => None,
+        };
+
+        let readings = self.pairs.words.get(&form)?;
+        if !readings.iter().any(|(_, tag)| self.postag.is_match(tag)) {
+            return None;
+        }
+        let (correct, first_tag) = readings.first()?;
+        if let Some(desired) = desired {
+            if !desired.is_match(first_tag) {
+                return None;
+            }
+        }
+
+        if !(has_diacritics(correct) && !has_diacritics(&form)) {
+            *message = message.replace("se escribe con tilde", "se escribe de otra manera");
+        }
+        let mut correct = correct.clone();
+        if utils::is_uppercase(original) {
+            correct = correct.to_uppercase();
+        }
+        if is_capitalized(original) {
+            correct = utils::apply_to_first(&correct, |c| c.to_uppercase().collect());
+        }
+        // only the first suggestion of the rule, as LanguageTool
+        let suggestion = replacements.into_iter().next()?;
+        Some(vec![suggestion
+            .replace("{suggestion}", &correct)
+            .replace(
+                "{Suggestion}",
+                &utils::apply_to_first(&correct, |c| c.to_uppercase().collect()),
+            )
+            .replace("{SUGGESTION}", &correct.to_uppercase())])
+    }
+}
+
 /// A filter of a rule. New variants go at the end to keep existing binaries valid.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(crate) enum MatchFilter {
     AdvancedSynthesizer(AdvancedSynthesizer),
+    ConfusionCheck(ConfusionCheck),
 }
 
 impl MatchFilter {
-    /// Runs the filter on a match: `tokens` as in [TokenRef], `marker_start` the char position
-    /// where the marked text starts. `None` drops the match, otherwise the new replacements.
+    /// Runs the filter on a match. `None` drops the match, otherwise the new replacements; it may
+    /// change the `message`.
     pub(crate) fn apply(
         &self,
-        tokens: &[&Token],
-        marker_start: usize,
+        input: &FilterInput,
         replacements: Vec<String>,
+        message: &mut String,
         tagger: &Tagger,
     ) -> Option<Vec<String>> {
         match self {
             MatchFilter::AdvancedSynthesizer(filter) => {
-                filter.apply(tokens, marker_start, replacements, tagger)
+                filter.apply(input.tokens, input.marker_start, replacements, tagger)
             }
+            MatchFilter::ConfusionCheck(filter) => filter.apply(input, replacements, message),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_confusion_pairs() {
+        let pairs = ConfusionPairs::parse(
+            "# comment\n\necho;hecho;NCMS000\nsolo;sólo;RG\nsolo;solo;AQ0MS0\n",
+        )
+        .unwrap();
+        assert_eq!(pairs.words.len(), 2);
+        assert_eq!(
+            pairs.words["solo"],
+            vec![
+                ("sólo".into(), "RG".into()),
+                ("solo".into(), "AQ0MS0".into())
+            ]
+        );
+        assert!(ConfusionPairs::parse("echo;hecho").is_err());
+    }
+
+    #[test]
+    fn diacritics() {
+        assert!(has_diacritics("término") && has_diacritics("Ñandú") && has_diacritics("pingüino"));
+        assert!(!has_diacritics("hecho"));
     }
 }

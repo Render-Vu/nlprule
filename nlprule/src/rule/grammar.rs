@@ -294,6 +294,10 @@ impl Synthesizer {
                 .unwrap_or(false);
 
         if make_uppercase {
+            // a filter fills the placeholder later: the case goes in the placeholder
+            if let Some(rest) = suggestion.strip_prefix("{suggestion}") {
+                return format!("{{Suggestion}}{}", rest);
+            }
             utils::apply_to_first(&suggestion, |x| x.to_uppercase().collect())
         } else {
             suggestion

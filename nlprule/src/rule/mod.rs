@@ -377,14 +377,19 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                 .flat_map(|x| x.apply(sentence, &graph, start, end))
                 .collect();
 
+            // a filter may change the message, so it is built first for those rules
+            let mut message = None;
             if let Some(filter) = &rule.filter {
                 let tokens = pattern_tokens(&graph, sentence, rule.engine.parts());
-                replacements = filter.apply(
-                    &tokens,
-                    start_group.span.char().start,
-                    replacements,
-                    sentence.tagger(),
-                )?;
+                let input = match_filter::FilterInput {
+                    tokens: &tokens,
+                    marker_start: start_group.span.char().start,
+                    graph: &graph,
+                    sentence,
+                };
+                let mut text = rule.message.apply_message(sentence, &graph, start, end);
+                replacements = filter.apply(&input, replacements, &mut text, sentence.tagger())?;
+                message = Some(text);
             }
 
             let start = if !replacements.is_empty()
@@ -432,8 +437,10 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
             if !replacements.is_empty() || rule.suggesters.is_empty() || rule.filter.is_some() {
                 Some(Suggestion::new(
                     rule.id.to_string(),
-                    rule.message
-                        .apply_message(sentence, &graph, rule.start, rule.end),
+                    message.unwrap_or_else(|| {
+                        rule.message
+                            .apply_message(sentence, &graph, rule.start, rule.end)
+                    }),
                     Span::from_positions(start, end),
                     replacements,
                 ))

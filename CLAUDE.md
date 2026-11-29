@@ -42,13 +42,14 @@ LANG=C.UTF-8 emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el -l ema
 **Pasa el banco antes y después de tocar reglas, el compilador o el autocompletado.** Tras una
 mejora intencionada: `--save bench/es/baseline.json`.
 
-Estado actual (binarios de LanguageTool 6.8, referencia LanguageTool 6.8 en Docker): fork 47/56
-errores (44 con la corrección esperada), LanguageTool 48/56 (45), 0/20 falsos positivos, autocompletado
-12/12. Evolución: binarios 5.2, 17/56; binarios 6.6, 26/56; reglas nativas, 32/56; corrector
-ortográfico, 38/56; síntesis, 45/56; filtros y solapamientos, 47/56. Falta `AGREEMENT_POSTPONED_ADJ`
+Estado actual (binarios de LanguageTool 6.8, referencia LanguageTool 6.8 en Docker): fork 52/61
+errores (49 con la corrección esperada), LanguageTool 53/61 (50), 0/23 falsos positivos, autocompletado
+12/12. Evolución (sobre 56 errores): binarios 5.2, 17; binarios 6.6, 26; reglas nativas, 32; corrector
+ortográfico, 38; síntesis, 45; filtros y solapamientos, 47. Con 5 frases de `ConfusionCheckFilter` (61):
+47 antes del filtro, 52 después. Falta `AGREEMENT_POSTPONED_ADJ`
 (filtro Java `PostponedAdjectiveConcordanceFilter`). Para clasificar lo que falta en «XML»/«Java», pasar
 `--lt-rules data/LanguageTool-6.8/org/languagetool/rules/es`.
-Memoria de `nlprule-server`: ~185 MiB con el tesauro (~5 MiB; el RSS varía ±7 MiB entre arranques: medir
+Memoria de `nlprule-server`: ~185-190 MiB con el tesauro (~5 MiB; el RSS varía ±7 MiB entre arranques: medir
 varias veces) (LanguageTool en Docker: ~750 MiB); carga en ~2 s.
 
 ## Mapa del código
@@ -57,7 +58,7 @@ varias veces) (LanguageTool en Docker: ~750 MiB); carga en ~2 s.
 |---|---|
 | `nlprule/src/tokenizer/tag.rs` | Tagger: `WordStore` (FST palabra -> id del binario + un buffer id -> palabra), `WordTags` (pares lema/etiqueta en un vector plano), `LemmaForms` (formas de cada lema, para `synthesize`), `words_with_prefix`, `is_known_form` |
 | `nlprule/src/rule/grammar.rs` | sugerencias de las reglas: `Match` (con `PosReplacer`: síntesis de `postag`/`postag_replace`, como `MatchState` de LanguageTool), `Synthesizer` (una sugerencia por combinación de formas), `Conversion`; tests en `tests/synth_es.rs` |
-| `nlprule/src/rule/match_filter.rs` | filtros de las reglas (`<filter>`, los `RuleFilter` de LanguageTool): `MatchFilter::AdvancedSynthesizer`; se guardan tras las reglas en el binario (`RulesExtra` en `rules.rs`); tests en `tests/synth_es.rs` |
+| `nlprule/src/rule/match_filter.rs` | filtros de las reglas (`<filter>`, los `RuleFilter` de LanguageTool): `MatchFilter::AdvancedSynthesizer`, `MatchFilter::ConfusionCheck` (con `ConfusionPairs`, de `confusion_pairs.txt`); reciben `FilterInput` (tokens, grafo, frase) y pueden cambiar el mensaje; se guardan tras las reglas en el binario (`RulesExtra` y, para las tablas compartidas, `RulesTables` en `rules.rs`); tests en `tests/synth_es.rs` |
 | `nlprule/src/tokenizer/sentencizer.rs` | segmentación en frases con las reglas SRX del binario (sustituye a `srx::Rules`, que cortaba mal) |
 | `nlprule/src/native.rs` | reglas en Rust de las que LanguageTool tiene en Java (¿¡, mayúscula inicial, repetición, espacios, `replace.txt`) y resolución de solapamientos como LanguageTool (`same_rule_group`, `clean_overlapping`, prioridades de `Spanish.java`); tests en `tests/native_es.rs` con lo que da LanguageTool |
 | `nlprule/src/spell.rs` | corrector ortográfico sobre el FST del tagger (el mismo diccionario que usa LanguageTool), con los ajustes de `es-ES.info` y el diccionario personal (`PersonalDictionary`); tests en `tests/spell_es.rs` con las sugerencias de LanguageTool |
@@ -153,6 +154,13 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
   `correction=""` (o `type="incorrect"`) es incorrecto sin sugerencia. Los índices de un filtro
   (`lemmaFrom:2`) cuentan tokens de la frase desde el primero del aviso, con el inicio de frase si el
   patrón lo incluye (`CONCORDANCIAS_ATRIBUTO`), no tokens del patrón.
+- Tablas que comparten muchos filtros (`confusion_pairs.txt`) van una vez, en `RulesTables`, la sección tras
+  `RulesExtra` (no como campo de `RulesExtra`: el código nuevo dejaría de leer los binarios actuales, y sin
+  aviso perdería los filtros); el filtro las recibe por `Arc` al cargar. Sin la sección, tabla vacía.
+- Plantillas de los filtros: la mayúscula de inicio de frase la pone el `Synthesizer` en la primera letra,
+  que en `{suggestion}` es la llave; por eso convierte `{suggestion}` en `{Suggestion}` y el filtro la aplica.
+- Los avisos de subreglas con `id` propio dentro de un `rulegroup`: LanguageTool da el id de la subregla
+  (`DIACRITICS_02`) y el fork el del grupo (`DIACRITICS_BY_GROUPS`). Al comparar por regla, no es una diferencia.
 - Memoria tras la carga: muchas asignaciones pequeñas que se liberan entre otras vivas dejan el heap
   fragmentado y `malloc_trim` no lo recupera (el tesauro con un `Box<str>` por término retenía 15 MB para 5 vivos:
   por eso va en vectores planos). Además, liberar un buffer grande (el archivo leído) sube el umbral dinámico de
@@ -172,15 +180,16 @@ integración con corfu, banco de pruebas, reglas de LanguageTool 6.6, tagger com
 inicial, espacios con coma/punto/paréntesis, espacios dobles, `ES_SIMPLE_REPLACE`), segmentación
 corregida, corrector ortográfico (`MORFOLOGIK_RULE_ES`) con las frecuencias del diccionario, binarios
 de LanguageTool 6.8, síntesis de formas (232 reglas más), unificación y reglas `picky` como LanguageTool,
-filtro `AdvancedSynthesizerFilter` y reglas sin sugerencia (35 reglas más), solapamientos con las
+filtro `AdvancedSynthesizerFilter` y reglas sin sugerencia (35 reglas más), filtro `ConfusionCheckFilter`
+(55 reglas más, tildes de nombre/verbo), solapamientos con las
 prioridades de LanguageTool, diccionario personal (`--dictionary`, el `.pws` de aspell que escribe el `zg`
 de Doom, releído al cambiar), sinónimos conjugados (`/synonyms` con el tesauro de LibreOffice, comando de
 Emacs `nlprule-synonyms`).
 
 Siguiente, por impacto:
 
-1. **Más filtros Java** (164 reglas; «filter X is not implemented» en el log de `compile`), como variantes
-   nuevas al final de `MatchFilter`: `ConfusionCheckFilter` (57), `FindSuggestionsFilter` (41),
+1. **Más filtros Java** (107 reglas; «filter X is not implemented» en el log de `compile`), como variantes
+   nuevas al final de `MatchFilter` (hecho: `ConfusionCheckFilter`, 57): `FindSuggestionsFilter` (41),
    `SpanishSuppressMisspelledSuggestionsFilter` (21), `MultitokenSpellerFilter` (17), `AddCommasFilter` (13),
    `PostponedAdjectiveConcordanceFilter` (3, 1 error del banco) y otros menores. Código Java en
    `languagetool-language-modules/es/.../rules/es/` y `languagetool-core/.../rules/` (etiqueta `v6.8`).

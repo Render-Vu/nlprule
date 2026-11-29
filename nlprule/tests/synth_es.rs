@@ -112,6 +112,65 @@ fn rules_with_filter() {
     assert!(replacements("La casa es bonita.", "CONCORDANCIAS_ATRIBUTO").is_empty());
 }
 
+/// Replacements and message of the suggestions of rule `id` (group ID) for `text`, without the
+/// repeated ones of several subrules (the server keeps one per group, as LanguageTool).
+fn suggestions(text: &str, id: &str) -> Vec<(Vec<String>, String)> {
+    let mut out: Vec<_> = TOKENIZER
+        .pipe(text)
+        .flat_map(|sentence| RULES.apply_all(&sentence))
+        .filter(|s| s.source().split('/').nth(1) == Some(id))
+        .map(|s| (s.replacements().to_vec(), s.message().to_string()))
+        .collect();
+    out.dedup();
+    out
+}
+
+#[test]
+fn confusion_check_filter() {
+    // ConfusionCheckFilter (confusion_pairs.txt), checked against LanguageTool 6.8
+    let tilde = "Si es adjetivo o nombre, se escribe con tilde.";
+    let other = "Si es adjetivo o nombre, se escribe de otra manera.";
+    // several subrules can match (the server keeps one, as LanguageTool): the expected one is there
+    let has = |text: &str, id: &str, r: &str, m: &str| {
+        suggestions(text, id).contains(&(vec![r.to_string()], m.to_string()))
+    };
+    assert!(has(
+        "Tengo un deposito en el banco.",
+        "DIACRITICS_VERB_N_ADJ",
+        "depósito",
+        tilde
+    ));
+    assert!(has(
+        "El termino de la reunión fue tarde.",
+        "DIACRITICS_VERB_N_ADJ",
+        "El término",
+        tilde
+    ));
+    // the case of the word, also at the sentence start (`{suggestion}` -> `{Suggestion}`)
+    assert!(has(
+        "El CAPITULO final es largo.",
+        "DIACRITICS_VERB_N_ADJ",
+        "El CAPÍTULO",
+        tilde
+    ));
+    assert!(has(
+        "Capitulo 3.",
+        "DIACRITICS_BY_GROUPS",
+        "Capítulo",
+        tilde
+    ));
+    // not only a tilde: the message changes
+    assert!(has(
+        "Es un echo muy grave.",
+        "DIACRITICS_VERB_N_ADJ",
+        "hecho",
+        other
+    ));
+    // the verb: no match
+    assert!(suggestions("Yo termino el trabajo hoy.", "DIACRITICS_VERB_N_ADJ").is_empty());
+    assert!(suggestions("Deposito el dinero cada mes.", "DIACRITICS_VERB_N_ADJ").is_empty());
+}
+
 #[test]
 fn rules_without_suggestion() {
     // only a message, as in LanguageTool

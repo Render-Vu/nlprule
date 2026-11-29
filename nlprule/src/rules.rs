@@ -3,8 +3,12 @@
 use crate::types::*;
 use crate::utils::parallelism::MaybeParallelRefIterator;
 use crate::{
-    rule::id::Selector, rule::match_filter::MatchFilter, rule::MatchSentence, rule::Rule,
-    tokenizer::Tokenizer, Error,
+    rule::id::Selector,
+    rule::match_filter::{ConfusionPairs, MatchFilter},
+    rule::MatchSentence,
+    rule::Rule,
+    tokenizer::Tokenizer,
+    Error,
 };
 use fs_err::File;
 use log::warn;
@@ -13,6 +17,7 @@ use std::{
     io::{BufReader, Read, Write},
     iter::FromIterator,
     path::Path,
+    sync::Arc,
 };
 
 /// Language-dependent options for a rule set.
@@ -54,40 +59,50 @@ impl Rules {
         Self::from_reader(BufReader::new(File::open(p.as_ref())?))
     }
 
-    /// Creates a new rules set from a reader. Reads the [RulesExtra] after the rules if there is
-    /// one (binaries of upstream nlprule have none).
+    /// Creates a new rules set from a reader. Reads the [RulesExtra] and the [RulesTables] after
+    /// the rules if there are (binaries of upstream nlprule have none, older ones of the fork no
+    /// tables).
     pub fn from_reader<R: Read>(mut reader: R) -> Result<Self, Error> {
         let mut rules: Rules = bincode::deserialize_from(&mut reader)?;
-        match bincode::deserialize_from::<_, RulesExtra>(&mut reader) {
-            Ok(extra) => {
-                for (i, filter) in extra.filters {
-                    if let Some(rule) = rules.rules.get_mut(i) {
-                        rule.filter = Some(filter);
-                    }
-                }
+        let extra = match read_section::<_, RulesExtra>(&mut reader, "filters") {
+            Some(extra) => extra,
+            None => return Ok(rules),
+        };
+        let tables =
+            read_section::<_, RulesTables>(&mut reader, "filter tables").unwrap_or_default();
+        let confusion_pairs = Arc::new(tables.confusion_pairs);
+        for (i, mut filter) in extra.filters {
+            if let MatchFilter::ConfusionCheck(filter) = &mut filter {
+                filter.pairs = confusion_pairs.clone();
             }
-            Err(error) => {
-                let eof = matches!(&*error, bincode::ErrorKind::Io(x) if x.kind() == std::io::ErrorKind::UnexpectedEof);
-                if !eof {
-                    warn!("ignoring the extra data of the rules binary: {}", error);
-                }
+            if let Some(rule) = rules.rules.get_mut(i) {
+                rule.filter = Some(filter);
             }
         }
         Ok(rules)
     }
 
-    /// Serializes this rules set to a writer, with the [RulesExtra] after the rules.
+    /// Serializes this rules set to a writer, with the [RulesExtra] and the [RulesTables] after
+    /// the rules.
     pub fn to_writer<W: Write>(&self, mut writer: W) -> Result<(), Error> {
         bincode::serialize_into(&mut writer, &self)?;
-        let extra = RulesExtra {
-            filters: self
-                .rules
-                .iter()
-                .enumerate()
-                .filter_map(|(i, rule)| rule.filter.clone().map(|filter| (i, filter)))
-                .collect(),
+        let filters: Vec<(usize, MatchFilter)> = self
+            .rules
+            .iter()
+            .enumerate()
+            .filter_map(|(i, rule)| rule.filter.clone().map(|filter| (i, filter)))
+            .collect();
+        // all the filters share the same table
+        let confusion_pairs = filters.iter().find_map(|(_, filter)| match filter {
+            MatchFilter::ConfusionCheck(filter) => Some(filter.pairs.clone()),
+            _ => None,
+        });
+        bincode::serialize_into(&mut writer, &RulesExtra { filters })?;
+        let empty = ConfusionPairs::default();
+        let tables = RulesTablesRef {
+            confusion_pairs: confusion_pairs.as_deref().unwrap_or(&empty),
         };
-        Ok(bincode::serialize_into(&mut writer, &extra)?)
+        Ok(bincode::serialize_into(&mut writer, &tables)?)
     }
 
     /// All rules ordered by priority.
@@ -237,6 +252,35 @@ pub fn apply_suggestions(text: &str, suggestions: &[Suggestion]) -> String {
 struct RulesExtra {
     /// The filters of the rules, by index.
     filters: Vec<(usize, MatchFilter)>,
+}
+
+/// Tables of the filters, after the [RulesExtra] (a new field there would break the binaries
+/// that have one): shared by many filters, so stored once. Without it the tables are empty and
+/// those filters drop every match. Something new goes in a new section after this one.
+#[derive(Deserialize, Default)]
+struct RulesTables {
+    confusion_pairs: ConfusionPairs,
+}
+
+/// [RulesTables] for writing, without copying the tables.
+#[derive(Serialize)]
+struct RulesTablesRef<'a> {
+    confusion_pairs: &'a ConfusionPairs,
+}
+
+/// Reads an optional section after the rules: `None` at the end of the binary (silently) or if it
+/// can not be read (with a warning).
+fn read_section<R: Read, T: serde::de::DeserializeOwned>(reader: R, name: &str) -> Option<T> {
+    match bincode::deserialize_from::<_, T>(reader) {
+        Ok(section) => Some(section),
+        Err(error) => {
+            let eof = matches!(&*error, bincode::ErrorKind::Io(x) if x.kind() == std::io::ErrorKind::UnexpectedEof);
+            if !eof {
+                warn!("ignoring the {} of the rules binary: {}", name, error);
+            }
+            None
+        }
+    }
 }
 
 /// An iterator over references to rules.
