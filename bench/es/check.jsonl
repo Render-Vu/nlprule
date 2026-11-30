@@ -97,3 +97,5 @@
 {"id": "fechas-1", "cat": "fechas", "text": "La reunión es el lunes, 7 de octubre de 2014.", "errors": [{"span": "lunes, 7", "fix": "martes, 7"}]}
 {"id": "permitir-que-1", "cat": "verbos", "text": "Eso permitió que los niños conocer el museo.", "errors": [{"span": "que los niños conocer", "fix": "a los niños conocer"}]}
 {"id": "numeros-1", "cat": "ortografía", "text": "Es un h0tel muy bonito.", "errors": [{"span": "h0tel", "fix": "hotel"}]}
+{"id": "fechas-2", "cat": "fechas", "text": "Nació el 31.4.1989 en Madrid.", "errors": [{"span": "31.4"}]}
+{"id": "ok-27", "cat": "correcta", "text": "Además —añadió—, ¿en cuántos lugares está?", "errors": []}

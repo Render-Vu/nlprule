@@ -42,15 +42,16 @@ LANG=C.UTF-8 emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el -l ema
 **Pasa el banco antes y después de tocar reglas, el compilador o el autocompletado.** Tras una
 mejora intencionada: `--save bench/es/baseline.json`.
 
-Estado actual (binarios de LanguageTool 6.8, referencia LanguageTool 6.8 en Docker): fork 66/74
-errores (63 con la corrección esperada), igual que LanguageTool 66/74 (63), 0/26 falsos positivos,
+Estado actual (binarios de LanguageTool 6.8, referencia LanguageTool 6.8 en Docker): fork 67/75
+errores (63 con la corrección esperada), igual que LanguageTool 67/75 (63), 0/27 falsos positivos,
 autocompletado 12/12. Evolución (sobre 56 errores): binarios 5.2, 17; binarios 6.6, 26; reglas nativas, 32; corrector
 ortográfico, 38; síntesis, 45; filtros y solapamientos, 47. Con 5 frases de `ConfusionCheckFilter` (61):
 47 antes del filtro, 52 después; con `PostponedAdjectiveConcordanceFilter` y 3 frases suyas (64), 56;
 con `SpanishSuppressMisspelledSuggestionsFilter` y 2 frases suyas (66), 58 (55 con la corrección, antes 53);
 con `FindSuggestionsFilter` y 2 frases suyas (68), 60 (57; antes 59, 56);
 con `MultitokenSpellerFilter` y 2 frases suyas (70), 62 (59; antes 62, 57);
-con los filtros restantes, `include_skipped` y 4 frases (74), 66 (63; antes 62, 59). Ya no
+con los filtros restantes, `include_skipped` y 4 frases (74), 66 (63; antes 62, 59);
+con el tokenizer como LanguageTool (D-38) y 2 frases (75 y 27 correctas), 67 y 0/27 (antes 66 y 1/27). Ya no
 hay errores del banco que detecte LanguageTool y el fork no. Para clasificar lo que falta en «XML»/«Java», pasar
 `--lt-rules data/LanguageTool-6.8/org/languagetool/rules/es`.
 Memoria de `nlprule-server`: ~185-190 MiB con el tesauro (~5 MiB; el RSS varía ±7 MiB entre arranques: medir
@@ -195,6 +196,10 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
   enero): `ES_DATE_WEEKDAY/1` y `DATE_NEW_YEAR/0` fallan en `test` y está bien.
 - `include_skipped`: nlprule guarda los tokens que salta un `skip` en grupos propios del grafo, entre el elemento y el
   siguiente (`SynthesizerPart::MatchSkipped`, `grammar.rs::skipped_text`).
+- Tokenizer del español como `SpanishWordTokenizer` (D-38): `extra_split_chars` con la raya «—», «―», ¹²³ y ′″ (no «ㅡ»,
+  que es una letra); la regex de números protege cada dígito-[.,]-dígito una sola vez («20.1.1985» → «20.1», «.»,
+  «1985») e incluye `%‰‱°§€£$&` como caracteres de palabra. `configs/es/*.json` entra en `compile` por `build.rs`:
+  tras cambiarlos, recompilar el bin `compile`. Comparar tokens con `data/oracle/Toks.java`.
 - Tras cambiar `MatchFilter`, **recompilar `nlprule-server`**: el viejo descarta todos los filtros de las reglas
   nuevas (sale `{suggestion}` literal y avisos sin sugerencia), y el banco parece un desastre de falsos positivos.
 - Memoria tras la carga: muchas asignaciones pequeñas que se liberan entre otras vivas dejan el heap
@@ -236,15 +241,13 @@ Siguiente, por impacto:
    (lema + etiqueta); guardarlas por forma y categoría (p. ej. claves `pueblo/N`, `pueblo/V`) y usar la
    de la lectura que encaja con el contexto. Ya hay frecuencias por forma (`es_freq.txt`, misma licencia
    que los binarios), usadas por el corrector.
-3. Restos del compilador y del tokenizer: `<match>` con `postag_replace` dentro de `<token>` (7), la raya «—» como token
-   propio (P-09: el tokenizer de LanguageTool hace un token de cada carácter que no es de palabra; `COMMA_MARCADOR_DISCURSIVO/6`),
+3. Restos del compilador y del tokenizer: `<match>` con `postag_replace` dentro de `<token>` (7); tokens distintos de
+   LanguageTool en 16 de 6701 ejemplos (compuestos con guion que su tagger conoce, P-08; `’` → `'`; «4,9.27»);
    excepciones negadas sobre el lema (ver trampas); antipatrones con `<unify>` y `<unify-ignore>` opcional no
    paran el aviso (`AGREEMENT_POSTPONED_ADJ`, «comparadas con (algunas)…»); los compuestos con prefijo de `SpanishTagger.additionalTags`
    («autoconsidera», adverbios en «-mente», «super-», con guion) no los conoce el tagger del fork: el corrector los marca y
    `suppress_misspelled` quita «auto-considera» → «autoconsidera» (`AUTO_NO_SEPARADO/1`; cambia el etiquetado de todo,
-   necesita plan);
-   `NUMBER_DAYS_MONTH` no ve las fechas con puntos
-   (`31.4.1989`, 4 subreglas).
+   necesita plan: P-08).
 4. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
 5. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
 6. Sinónimos: antónimos de otra fuente (el tesauro de LibreOffice solo marca 20; candidatos: WordNet español del
