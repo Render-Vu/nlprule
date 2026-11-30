@@ -54,7 +54,7 @@ con los filtros restantes, `include_skipped` y 4 frases (74), 66 (63; antes 62, 
 con el tokenizer como LanguageTool (D-38) y 2 frases (75 y 27 correctas), 67 y 0/27 (antes 66 y 1/27). Ya no
 hay errores del banco que detecte LanguageTool y el fork no. Para clasificar lo que falta en «XML»/«Java», pasar
 `--lt-rules data/LanguageTool-6.8/org/languagetool/rules/es`.
-Memoria de `nlprule-server`: ~185-190 MiB con el tesauro (~5 MiB; el RSS varía ±7 MiB entre arranques: medir
+Memoria de `nlprule-server`: ~167-180 MiB (desde D-41) con el tesauro (~5 MiB; el RSS varía ±7 MiB entre arranques: medir
 varias veces) (LanguageTool en Docker: ~750 MiB); carga en ~2 s.
 
 ## Mapa del código
@@ -202,7 +202,9 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
   `configs/es/tokenizer.json` (JSON crudo; las listas van en `TokenizerChunkers`, sección tras `TokenizerExtra`) sustituye
   al `MultiwordTagger`; con `remove_previous_tags`, los tokens de la multipalabra se quedan solo con su lectura. Las
   lecturas van **congeladas**: sin eso la desambiguación del fork las quita (LanguageTool no; TODO: por qué). Mapas FST y
-  buffers planos: con `HashMap` (~100 000 claves) el RSS subía 30 MiB por fragmentación.
+  buffers planos: con `HashMap` (~100 000 claves) el RSS subía 30 MiB por fragmentación. Dos listas, en el orden de
+  `SpanishHybridDisambiguator`: `spelling_global.txt` (nombres propios, `NPCN000`, D-42; `make_build_dir.py` la copia de
+  `languagetool-core.jar`) y `tags/multiwords.txt`.
 - `additionalTags` de `SpanishTagger` (D-39) en `tokenizer/tag/spanish.rs`: lecturas para palabras sin ninguna
   («ecográficamente» `RG`, «autoconsidera», «superbonito», «templado-frescos»), y el tokenizer no parte una palabra con
   guion que el tagger reconoce. Se activa con `"additional_tags": "es"` en `configs/es/tokenizer.json` (JSON crudo) y va

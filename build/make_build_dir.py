@@ -81,13 +81,18 @@ def copy_lt_files(out_dir, lt_dir, lang_code, extra_rule_files=()):
         out_dir / "grammar.xml",
     )
 
-    # copy from zipfiles
+    # copy from zipfiles (spelling_global.txt: the list of the multiword chunker of proper nouns)
     for zipfile, source, dest in [
         (
             lt_dir / "libs" / "languagetool-core.jar",
             Path("org") / "languagetool" / "resource" / "segment.srx",
             out_dir / "segment.srx",
-        )
+        ),
+        (
+            lt_dir / "libs" / "languagetool-core.jar",
+            Path("org") / "languagetool" / "resource" / "spelling_global.txt",
+            out_dir / "spelling_global.txt",
+        ),
     ]:
         file = ZipFile(zipfile)
         with open(dest, "wb") as f:

@@ -42,8 +42,8 @@ third one; older code ignores them. sha256 of the
 uncompressed files:
 
 ```
-2255f06eb1ee305dfe94a7c0fb4ba124c4f0c376a46565eabf07a1db393f5fd7  es_tokenizer.bin
-5a7508d854dfb301f52feec0a14094d9f18299197e49fa892311afa561d939fb  es_rules.bin
+172280aaf00ffb3e9f610a84d97fb7e2890ab38096c2e89f0003e3b8290c36a4  es_tokenizer.bin
+f85c01b04eb90eebd7c098890299f1277ccb715da12373502fa376bbb0764a3d  es_rules.bin
 ```
 
 `es/es_replace.txt` is LanguageTool's list of simple replacements for Spanish

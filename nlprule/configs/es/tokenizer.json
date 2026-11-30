@@ -4,6 +4,13 @@
     "additional_tags": "es",
     "multiword_chunkers": [
         {
+            "file": "spelling_global.txt",
+            "allow_first_capitalized": false,
+            "allow_all_uppercase": true,
+            "default_tag": "NPCN000",
+            "remove_previous_tags": false
+        },
+        {
             "file": "tags/multiwords.txt",
             "allow_first_capitalized": true,
             "allow_all_uppercase": true,
