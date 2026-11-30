@@ -17,6 +17,8 @@
 
 use crate::{complete::Frequencies, tokenizer::tag::Tagger};
 use fst::raw::{Node, Output};
+
+mod oflazer;
 use std::{
     collections::{HashMap, HashSet},
     io::{self, BufRead},
@@ -364,8 +366,40 @@ impl Speller {
         suggestions
     }
 
-    /// Adds the known forms within `max` edits of `word` to `found`, with their distance.
+    /// Words of the tagger dictionary similar to `word`, as `findSimilarWords` of morfologik's `Speller` (which
+    /// LanguageTool's `FindSuggestionsFilter` uses, with `es-ES.dict` and edit distance 1; see [oflazer]): the known
+    /// forms within one edit, with the replacement pairs, also if the word itself is known, but not the word. Only
+    /// the dictionary: no accepted, personal or prohibited words. Ranked by distance, then frequency (if given).
+    pub fn similar_words(&self, tagger: &Tagger, word: &str) -> Vec<String> {
+        oflazer::similar_words(tagger, self.frequencies.as_deref(), word)
+    }
+
+    /// Adds the known forms within `max` edits of `word` to `found`, with their distance: of the tagger dictionary,
+    /// the accepted words and the personal dictionary.
     fn search(&self, tagger: &Tagger, word: &str, max: u8, found: &mut HashMap<String, u8>) {
+        self.search_dictionary(tagger, word, max, found);
+        let input: Vec<Letter> = word.chars().map(Letter::new).collect();
+        let mut add = |candidate: &str, distance: u8| {
+            let entry = found.entry(candidate.to_string()).or_insert(distance);
+            *entry = (*entry).min(distance);
+        };
+        let personal = self.personal.read();
+        for accepted in self.accepted.iter().chain(&personal.words) {
+            let candidate: Vec<Letter> = accepted.chars().map(Letter::new).collect();
+            if let Some(distance) = edit_distance(&input, &candidate, max) {
+                add(accepted, distance);
+            }
+        }
+    }
+
+    /// Adds the forms of the tagger dictionary within `max` edits of `word` to `found`, with their distance.
+    fn search_dictionary(
+        &self,
+        tagger: &Tagger,
+        word: &str,
+        max: u8,
+        found: &mut HashMap<String, u8>,
+    ) {
         let input: Vec<Letter> = word.chars().map(Letter::new).collect();
         let mut add = |candidate: &str, distance: u8| {
             let entry = found.entry(candidate.to_string()).or_insert(distance);
@@ -383,14 +417,6 @@ impl Speller {
             letters: Vec::new(),
         };
         search.walk(fst.root(), Output::zero(), 0, &mut add);
-
-        let personal = self.personal.read();
-        for accepted in self.accepted.iter().chain(&personal.words) {
-            let candidate: Vec<Letter> = accepted.chars().map(Letter::new).collect();
-            if let Some(distance) = edit_distance(&input, &candidate, max) {
-                add(accepted, distance);
-            }
-        }
     }
 }
 

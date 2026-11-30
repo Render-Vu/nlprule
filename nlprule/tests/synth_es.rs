@@ -243,3 +243,35 @@ fn suppress_misspelled_suggestions_filter() {
         vec![vec!["fitoxqzw".to_string()]]
     );
 }
+
+#[test]
+fn find_suggestions_filter() {
+    // FindSuggestionsFilter: similar words of the dictionary with the wanted tag, checked against LanguageTool 6.8
+    let speller = nlprule::spell::Speller::new()
+        .with_frequencies(std::sync::Arc::new(
+            nlprule::complete::Frequencies::from_path("../storage/es_freq.txt").unwrap(),
+        ));
+    let first = |text: &str, id: &str, speller: Option<&nlprule::spell::Speller>| {
+        TOKENIZER
+            .pipe(text)
+            .flat_map(|sentence| RULES.apply_all_with(&sentence, speller))
+            .find(|s| s.source().split('/').nth(1) == Some(id))
+            .map(|s| s.replacements().to_vec())
+    };
+    let strings = |x: &[&str]| x.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        first("¿Por qué he decido dejar de fumar?", "HE_E", Some(&speller)),
+        Some(strings(&["he decidido", "he debido", "he decaído", "he mecido"]))
+    );
+    assert_eq!(
+        first("Le daos esto a tu hermano.", "WRONG_IMPERATIVE", Some(&speller)),
+        Some(strings(&["das", "damos", "dais"]))
+    );
+    // `wordFrom:inmarker`, a capitalized word
+    assert_eq!(
+        first("Est`n aquí.", "APOSTROFO_ACENTO", Some(&speller)),
+        Some(strings(&["Están", "Estén"]))
+    );
+    // `suppressMatch:true` and no speller: no suggestion, no match
+    assert_eq!(first("Est`n aquí.", "APOSTROFO_ACENTO", None), None);
+}

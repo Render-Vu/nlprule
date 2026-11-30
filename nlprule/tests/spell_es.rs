@@ -197,3 +197,27 @@ fn personal_dictionary() {
     personal.set_words(Vec::new());
     assert!(misspelled("nlprule"));
 }
+
+#[test]
+fn similar_words_as_morfologik() {
+    // `findSimilarWords` of morfologik 2.1.9 with es-ES.dict and distance 1 (what FindSuggestionsFilter uses),
+    // also for known words; ranked by distance and frequency of the form as written
+    let speller = Speller::new().with_frequencies(std::sync::Arc::new(
+        nlprule::complete::Frequencies::from_path("../storage/es_freq.txt").unwrap(),
+    ));
+    let tagger = TOKENIZER.tagger();
+    assert_eq!(
+        speller.similar_words(tagger, "hábito"),
+        vec![
+            "habitó", "habito", "habido", "habita", "hábitos", "habite", "hálito", "habituó", "Gabito",
+            "abito", "abitó", "habitá", "habité", "habitúo"
+        ]
+    );
+    // replacement pairs (ll -> y) with one more edit
+    assert_eq!(
+        &speller.similar_words(tagger, "callera")[..4],
+        &["cayera", "caldera", "cayeran", "collera"]
+    );
+    // "irá" (class L) before "IRA"
+    assert_eq!(&speller.similar_words(tagger, "ira")[..3], &["irá", "IRA", "era"]);
+}

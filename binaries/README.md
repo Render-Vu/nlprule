@@ -34,15 +34,15 @@ RUST_LOG=warn ./target/release/compile --build-dir data/es \
 
 With a standalone LanguageTool (and Java) instead, pass its directory as `--lt_dir`. The first
 compilation takes about 15 minutes, almost all of it building `data/es/regex_cache.bin`; later ones
-take about a minute. Results: 706 disambiguation rules (all pass their examples), 1522 grammar rules
-(1498 pass all their examples). The rules file keeps the filters of the rules (`<filter>`) in a
+take about a minute. Results: 706 disambiguation rules (all pass their examples), 1563 grammar rules
+(1536 pass all their examples). The rules file keeps the filters of the rules (`<filter>`) in a
 section after the rules, and the tables they share (`confusion_pairs.txt` of LanguageTool, copied to the
 build directory by `make_build_dir.py`) in another one after it; older code ignores both. sha256 of the
 uncompressed files:
 
 ```
-aadab9af45603a6483d8f8b53b7be71761dfffa851a55a2e4d35e3d3687129d7  es_tokenizer.bin
-7321a8d9492ac3ffa7241019fb5fecca577ebfa486d63bd8f2b11f4b96752a96  es_rules.bin
+025c4469c53888e492b0a7afe03d0b0c7dae996661750b208004fc8213889d9f  es_tokenizer.bin
+c9e508f0137264040207224ca019219c914df385719d8b69eae27e862bac6b56  es_rules.bin
 ```
 
 `es/es_replace.txt` is LanguageTool's list of simple replacements for Spanish
@@ -53,8 +53,9 @@ aadab9af45603a6483d8f8b53b7be71761dfffa851a55a2e4d35e3d3687129d7  es_tokenizer.b
 `es/es_spelling.txt`, `es/es_prohibit.txt` and `es/es_ignore.txt` are the word lists of LanguageTool's
 Spanish speller (`org/languagetool/resource/es/hunspell/`, LanguageTool 6.8, LGPLv2.1), used by
 `nlprule::spell`. `es/es_freq.txt.gz` has the frequency classes of the forms of the `spanish-pos-dict` 2.5
-dictionary (LGPLv2.1, as the binaries), as `form 2^class` lines for the forms above the lowest class, made
-with `build/dict_frequencies.py` (see its docstring). `scripts/download_es.sh` installs all of them.
+dictionary (LGPLv2.1, as the binaries), as `form 2^class` lines (lowercase) for the forms above the lowest class,
+and `=Form 2^class` lines for the 1681 forms whose class as written is another (`=Das 1`, for the similar words of
+`FindSuggestionsFilter`), made with `build/dict_frequencies.py` (see its docstring). `scripts/download_es.sh` installs all of them.
 
 `es/es_thesaurus.txt.gz` is the Spanish thesaurus of LibreOffice, OpenThesaurus-es by Marcelo Garrone
 (snapshot of 2012-01-11, LGPLv2.1), used by `nlprule::thesaurus` for the `/synonyms` endpoint of

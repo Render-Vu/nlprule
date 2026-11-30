@@ -388,6 +388,10 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                 let input = match_filter::FilterInput {
                     tokens: &tokens,
                     marker_start: start_group.span.char().start,
+                    marker_text: sentence.slice(Span::from_positions(
+                        start_group.span.start(),
+                        end_group.span.end(),
+                    )),
                     graph: &graph,
                     sentence,
                     speller,

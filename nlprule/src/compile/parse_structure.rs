@@ -14,7 +14,7 @@ use crate::rule::engine::composition::*;
 use crate::rule::engine::*;
 use crate::rule::grammar::*;
 use crate::rule::match_filter::{
-    AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, MatchFilter,
+    AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, FindSuggestions, MatchFilter, WordFrom,
     PostponedAdjectiveConcordance, SuppressMisspelledSuggestions, TokenRef,
 };
 use crate::rule::{id::Index, DisambiguationRule, Rule, Unification};
@@ -1021,6 +1021,31 @@ fn parse_filter(filter: &structure::Filter, info: &BuildInfo) -> Result<MatchFil
                     .map_or(false, |x| x.eq_ignore_ascii_case("true")),
             },
         )),
+        "FindSuggestionsFilter" => {
+            for key in ["Mode", "priorityPostag"] {
+                if args.contains_key(key) {
+                    return Err(Error::Unimplemented(format!(
+                        "FindSuggestionsFilter with {}",
+                        key
+                    )));
+                }
+            }
+            let word_from = match get("wordFrom")? {
+                "inmarker" => WordFrom::InMarker,
+                value => WordFrom::Token(token_ref(value)?),
+            };
+            Ok(MatchFilter::FindSuggestions(FindSuggestions {
+                word_from,
+                desired_postag: Regex::from_java_regex(get("desiredPostag")?, true, true)?,
+                remove_regex: args
+                    .get("removeSuggestionsRegexp")
+                    .map(|x| Regex::from_java_regex(x, true, true))
+                    .transpose()?,
+                suppress_match: args
+                    .get("suppressMatch")
+                    .map_or(false, |x| x.eq_ignore_ascii_case("true")),
+            }))
+        }
         "SpanishSuppressMisspelledSuggestionsFilter" => {
             if args.contains_key("SuppressPostag") {
                 return Err(Error::Unimplemented(

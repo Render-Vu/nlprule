@@ -88,3 +88,5 @@
 {"id": "ok-25", "cat": "correcta", "text": "Tengo un coche y una moto nuevos.", "errors": []}
 {"id": "palabras-unidas-1", "cat": "ortografía", "text": "Un cami'on bloqueaba la calle.", "errors": [{"span": "cami'on", "fix": "camión"}]}
 {"id": "palabras-unidas-2", "cat": "ortografía", "text": "Eso es fito-sanitario.", "errors": [{"span": "fito-sanitario", "fix": "fitosanitario"}]}
+{"id": "sugerencias-1", "cat": "ortografía", "text": "Habías de ahorar lo que pudieras.", "errors": [{"span": "ahorar", "fix": "ahorrar"}]}
+{"id": "sugerencias-2", "cat": "verbos", "text": "Le daos esto a tu hermano.", "errors": [{"span": "daos", "fix": "das"}]}

@@ -29,6 +29,8 @@ pub(crate) struct FilterInput<'a, 't> {
     pub(crate) tokens: &'a [&'t Token<'t>],
     /// The char position where the marked text starts.
     pub(crate) marker_start: usize,
+    /// The marked text (`getOriginalErrorStr()`).
+    pub(crate) marker_text: &'a str,
     pub(crate) graph: &'a MatchGraph<'t>,
     pub(crate) sentence: &'t MatchSentence<'t>,
     /// The spell checker, if the caller has one (the filters of LanguageTool which use it act as
@@ -51,9 +53,12 @@ impl TokenRef {
         let index = match self {
             TokenRef::Index(index) => *index as isize,
             TokenRef::Marker(offset) => {
+                // the sentence start (an empty token) is before the marker even at position 0
                 tokens
                     .iter()
-                    .take_while(|x| x.span().char().start < marker_start)
+                    .take_while(|x| {
+                        x.span().char().start < marker_start || x.span().char().is_empty()
+                    })
                     .count() as isize
                     + 1
                     + offset
@@ -442,6 +447,156 @@ pub(crate) fn has_misspelled_word(speller: &Speller, tagger: &Tagger, text: &str
         .any(|word| speller.is_misspelled(tagger, word))
 }
 
+/// Where `FindSuggestionsFilter` takes the word from (`wordFrom`).
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub(crate) enum WordFrom {
+    Token(TokenRef),
+    /// `inmarker`: the marked text without spaces.
+    InMarker,
+}
+
+/// `FindSuggestionsFilter` of LanguageTool (Spanish; `AbstractFindSuggestionsFilter`): the words of the dictionary
+/// similar to a word ([Speller::similar_words]) with a tag that matches `desiredPostag`, in `{suggestion}` or as
+/// the replacements. The Spanish filter has no synthesizer; `Mode:diacritics` and `priorityPostag` are not used.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub(crate) struct FindSuggestions {
+    pub(crate) word_from: WordFrom,
+    pub(crate) desired_postag: Regex,
+    /// `removeSuggestionsRegexp`: suggestions it matches (whole) are dropped.
+    pub(crate) remove_regex: Option<Regex>,
+    /// `suppressMatch`: drop the match if there is no suggestion.
+    pub(crate) suppress_match: bool,
+}
+
+/// `MAX_SUGGESTIONS` of `AbstractFindSuggestionsFilter`.
+const MAX_SUGGESTIONS: usize = 10;
+
+impl FindSuggestions {
+    fn apply(
+        &self,
+        input: &FilterInput,
+        rule_replacements: Vec<String>,
+        tagger: &Tagger,
+    ) -> Option<Vec<String>> {
+        let word = match &self.word_from {
+            WordFrom::InMarker => input.marker_text.replace(' ', ""),
+            WordFrom::Token(token) => token
+                .resolve(input.tokens, input.marker_start)?
+                .word()
+                .text()
+                .as_str()
+                .to_string(),
+        };
+        // LanguageTool gets the typographic apostrophe as `'` here (with `’`, morfologik does not find
+        // "L'Alcora" for "L’Alcoia" and LanguageTool suggests it)
+        let word = word.replace('’', "'");
+        let is_capitalized = is_capitalized_word(&word);
+        let is_all_upper = word.chars().all(|c| !(c.is_alphabetic() && c.is_lowercase()));
+        let matches_desired =
+            |text: &str| tagger.get_tags(text).any(|x| self.desired_postag.is_match(x.pos().as_str()));
+
+        let mut replacements: Vec<String> = Vec::new();
+        // without a speller, no similar words (LanguageTool always has one)
+        let similar = input
+            .speller
+            .map(|speller| speller.similar_words(tagger, &word))
+            .unwrap_or_default();
+        for suggestion in similar {
+            if replacements.len() >= 2 * MAX_SUGGESTIONS {
+                break;
+            }
+            if suggestion == word || !matches_desired(&suggestion) {
+                continue;
+            }
+            if replacements.contains(&suggestion)
+                || replacements.contains(&suggestion.to_lowercase())
+            {
+                continue;
+            }
+            if self
+                .remove_regex
+                .as_ref()
+                .map_or(false, |regex| regex.is_match(&suggestion))
+            {
+                continue;
+            }
+            let mut replacement = suggestion;
+            if is_all_upper {
+                replacement = replacement.to_uppercase();
+            }
+            if is_capitalized {
+                replacement = utils::apply_to_first(&replacement, |c| c.to_uppercase().collect());
+            }
+            replacements.push(replacement);
+        }
+
+        let has_finished = rule_replacements
+            .iter()
+            .any(|x| !x.to_lowercase().contains("{suggestion}"));
+        if replacements.is_empty() && self.suppress_match && !has_finished {
+            return None;
+        }
+
+        let upper_first = |x: &str| utils::apply_to_first(x, |c| c.to_uppercase().collect());
+        let mut definitive: Vec<String> = Vec::new();
+        let mut used = false;
+        for s in &rule_replacements {
+            if s.contains("{suggestion}") || s.contains("{Suggestion}") || s.contains("{SUGGESTION}") {
+                used = true;
+                for s2 in &replacements {
+                    if definitive.len() >= MAX_SUGGESTIONS {
+                        break;
+                    }
+                    // as the Java: the check is on the word, the replacement is the template filled
+                    if s.contains("{suggestion}") {
+                        if !definitive.contains(s2) {
+                            definitive.push(s.replace("{suggestion}", s2));
+                        }
+                    } else if s.contains("{Suggestion}") {
+                        let s2 = upper_first(s2);
+                        if !definitive.contains(&s2) {
+                            definitive.push(s.replace("{Suggestion}", &s2));
+                        }
+                    } else {
+                        let s2 = s2.to_uppercase();
+                        if !definitive.contains(&s2) {
+                            definitive.push(s.replace("{SUGGESTION}", &s2));
+                        }
+                    }
+                }
+            } else if !definitive.contains(s) {
+                definitive.push(s.clone());
+            }
+        }
+        if !used {
+            for replacement in replacements {
+                if definitive.len() >= MAX_SUGGESTIONS {
+                    break;
+                }
+                if !definitive.contains(&replacement) {
+                    definitive.push(replacement);
+                }
+            }
+        }
+        if let Some(i) = definitive.iter().position(|x| x == input.marker_text) {
+            definitive.remove(i);
+        }
+        let mut distinct = Vec::new();
+        for x in definitive {
+            if !distinct.contains(&x) {
+                distinct.push(x);
+            }
+        }
+        Some(distinct)
+    }
+}
+
+/// `StringTools.isCapitalizedWord`: an uppercase first char and no other uppercase letter.
+fn is_capitalized_word(word: &str) -> bool {
+    let mut chars = word.chars();
+    chars.next().map_or(false, char::is_uppercase) && chars.all(|c| !c.is_uppercase())
+}
+
 /// A filter of a rule. New variants go at the end to keep existing binaries valid.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(crate) enum MatchFilter {
@@ -449,6 +604,7 @@ pub(crate) enum MatchFilter {
     ConfusionCheck(ConfusionCheck),
     PostponedAdjectiveConcordance(PostponedAdjectiveConcordance),
     SuppressMisspelledSuggestions(SuppressMisspelledSuggestions),
+    FindSuggestions(FindSuggestions),
 }
 
 impl MatchFilter {
@@ -474,6 +630,7 @@ impl MatchFilter {
             MatchFilter::SuppressMisspelledSuggestions(filter) => {
                 filter.apply(input, replacements, tagger)
             }
+            MatchFilter::FindSuggestions(filter) => filter.apply(input, replacements, tagger),
         }
     }
 }

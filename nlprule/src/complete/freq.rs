@@ -9,6 +9,7 @@ use std::{collections::BTreeMap, io::BufRead, path::Path};
 /// Read from a plain text list with one `word count` pair per line, separated by whitespace
 /// (the format of e.g. the [FrequencyWords](https://github.com/hermitdave/FrequencyWords) lists built from
 /// OpenSubtitles). Lines which do not parse are skipped, duplicate words (after lowercasing) are summed.
+/// Lines `=Form count` keep their case: the count of a form as written ([Frequencies::get_exact]).
 pub struct Frequencies {
     map: Map<Vec<u8>>,
 }
@@ -32,7 +33,13 @@ impl Frequencies {
                 _ => continue,
             };
             if let Ok(count) = count.parse::<u64>() {
-                *counts.entry(word.to_lowercase()).or_insert(0) += count;
+                // `=Form count`: the count of a form as written (see [Frequencies::get_exact])
+                let key = if word.starts_with('=') {
+                    word.to_string()
+                } else {
+                    word.to_lowercase()
+                };
+                *counts.entry(key).or_insert(0) += count;
             }
         }
 
@@ -61,6 +68,12 @@ impl Frequencies {
     /// Whether there are no words.
     pub fn is_empty(&self) -> bool {
         self.map.is_empty()
+    }
+
+    /// The count of a form as written, from the `=form count` lines, if it has one: for forms whose count is not
+    /// the one of their lowercase word (`Das`, a rare name, and `das`, a frequent verb form).
+    pub fn get_exact(&self, form: &str) -> Option<u64> {
+        self.map.get(format!("={}", form))
     }
 
     /// The count of a (lowercase) word, 0 if unknown.
@@ -103,5 +116,14 @@ mod tests {
             vec![("juega".to_string(), 8), ("juegan".to_string(), 2)]
         );
         assert_eq!(freq.with_prefix("jue", 1).len(), 1);
+    }
+
+    #[test]
+    fn exact_forms() {
+        let freq = Frequencies::from_reader("das 2048\n=Das 1\n".as_bytes()).unwrap();
+        assert_eq!(freq.get("das"), 2048);
+        assert_eq!(freq.get_exact("Das"), Some(1));
+        assert_eq!(freq.get_exact("das"), None);
+        assert_eq!(freq.with_prefix("d", 10), vec![("das".to_string(), 2048)]);
     }
 }
