@@ -43,7 +43,7 @@ LANG=C.UTF-8 emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el -l ema
 mejora intencionada: `--save bench/es/baseline.json`.
 
 Estado actual (binarios de LanguageTool 6.8, referencia LanguageTool 6.8 en Docker): fork 60/68
-errores (57 con la corrección esperada), igual que LanguageTool 60/68 (57), 0/25 falsos positivos,
+errores (57 con la corrección esperada), igual que LanguageTool 60/68 (57), 0/26 falsos positivos,
 autocompletado 12/12. Evolución (sobre 56 errores): binarios 5.2, 17; binarios 6.6, 26; reglas nativas, 32; corrector
 ortográfico, 38; síntesis, 45; filtros y solapamientos, 47. Con 5 frases de `ConfusionCheckFilter` (61):
 47 antes del filtro, 52 después; con `PostponedAdjectiveConcordanceFilter` y 3 frases suyas (64), 56;
@@ -179,6 +179,9 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
 - Mayúscula de las sugerencias al inicio de frase: el `Synthesizer` la pone siempre (`finish`), LanguageTool solo si
   el texto original la lleva («habían muchas…» → LanguageTool «había», fork «Había»). Por confirmar el cambio (afecta
   a todas las reglas).
+- `suppress_misspelled="yes"` (en `<message>` o `<suggestion>`) no usa el corrector sino el **tagger**: cada forma de
+  un `<match>` de esas sugerencias que el tagger no conoce es un `<mistake/>` (`MatchState`) y su sugerencia se borra; si
+  estaba en el mensaje y no queda ninguna, no hay aviso. Va en `Rule::spelling`, en la sección `RulesSpelling` del binario.
 - Tras cambiar `MatchFilter`, **recompilar `nlprule-server`**: el viejo descarta todos los filtros de las reglas
   nuevas (sale `{suggestion}` literal y avisos sin sugerencia), y el banco parece un desastre de falsos positivos.
 - Memoria tras la carga: muchas asignaciones pequeñas que se liberan entre otras vivas dejan el heap
@@ -221,9 +224,10 @@ Siguiente, por impacto:
    que los binarios), usadas por el corrector.
 3. Restos del compilador: `<match>` con `postag_replace` dentro de `<token>` (7), `include_skipped` (2),
    excepciones negadas sobre el lema (ver trampas); antipatrones con `<unify>` y `<unify-ignore>` opcional no
-   paran el aviso (`AGREEMENT_POSTPONED_ADJ`, «comparadas con (algunas)…»); `<suggestion suppress_misspelled="yes">` (134 en `grammar.xml`):
-   el compilador lo lee y no lo aplica; probable causa de los 5 falsos positivos de `NO_SEPARADO` en ejemplos correctos
-   («con hablantes» → «conhablantes»). Con el corrector ya en las reglas (`apply_all_with`), es lo siguiente a probar;
+   paran el aviso (`AGREEMENT_POSTPONED_ADJ`, «comparadas con (algunas)…»); los compuestos con prefijo de `SpanishTagger.additionalTags`
+   («autoconsidera», adverbios en «-mente», «super-», con guion) no los conoce el tagger del fork: el corrector los marca y
+   `suppress_misspelled` quita «auto-considera» → «autoconsidera» (`AUTO_NO_SEPARADO/1`; cambia el etiquetado de todo,
+   necesita plan);
    `NUMBER_DAYS_MONTH` no ve las fechas con puntos
    (`31.4.1989`, 4 subreglas).
 4. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.

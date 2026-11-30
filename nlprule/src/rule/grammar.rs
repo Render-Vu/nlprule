@@ -209,7 +209,20 @@ impl Synthesizer {
         sentence: &MatchSentence,
         graph: &MatchGraph,
         start: GraphId,
+        end: GraphId,
+    ) -> Vec<String> {
+        self.apply_checked(sentence, graph, start, end, None)
+    }
+
+    /// As [Synthesizer::apply]; with `is_known`, only the forms of the matches it accepts (`suppress_misspelled` of
+    /// LanguageTool: a form the tagger does not know is a `<mistake/>` and its suggestion is dropped).
+    pub(crate) fn apply_checked(
+        &self,
+        sentence: &MatchSentence,
+        graph: &MatchGraph,
+        start: GraphId,
         _end: GraphId,
+        is_known: Option<&dyn Fn(&str) -> bool>,
     ) -> Vec<String> {
         let mut outputs = vec![String::new()];
 
@@ -217,7 +230,10 @@ impl Synthesizer {
             match part {
                 SynthesizerPart::Text(t) => outputs.iter_mut().for_each(|x| x.push_str(t)),
                 SynthesizerPart::Match(m) => {
-                    let texts = m.apply(sentence, graph);
+                    let mut texts = m.apply(sentence, graph);
+                    if let Some(is_known) = is_known {
+                        texts.retain(|text| is_known(text));
+                    }
                     outputs = outputs
                         .iter()
                         .flat_map(|x| texts.iter().map(move |text| format!("{}{}", x, text)))

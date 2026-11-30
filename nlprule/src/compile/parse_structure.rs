@@ -17,7 +17,7 @@ use crate::rule::match_filter::{
     AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, FindSuggestions, MatchFilter, WordFrom,
     PostponedAdjectiveConcordance, SuppressMisspelledSuggestions, TokenRef,
 };
-use crate::rule::{id::Index, DisambiguationRule, Rule, Unification};
+use crate::rule::{id::Index, DisambiguationRule, Rule, SpellingCheck, Unification};
 
 // this is set arbitrarily at the moment, could be an option
 #[inline]
@@ -788,10 +788,17 @@ impl Rule {
 
         let mut message_parts = Vec::new();
         let mut suggesters = Vec::new();
+        let is_yes = |x: &Option<String>| x.as_deref() == Some("yes");
+        let spell_message = is_yes(&data.message.suppress_misspelled);
+        // indices of the suggesters with `suppress_misspelled` (all of them if it is on the message)
+        let mut spell_checked = Vec::new();
 
         for part in data.message.parts {
             match part {
                 structure::MessagePart::Suggestion(suggestion) => {
+                    if spell_message || is_yes(&suggestion.suppress_misspelled) {
+                        spell_checked.push(suggesters.len());
+                    }
                     let suggester = parse_suggestion(suggestion.clone(), &engine, info)?;
                     // simpler to just parse a second time than cloning the result
                     message_parts.extend(parse_suggestion(suggestion, &engine, info)?.parts);
@@ -810,6 +817,9 @@ impl Rule {
 
         if let Some(suggestions) = data.suggestions {
             for suggestion in suggestions {
+                if spell_message || is_yes(&suggestion.suppress_misspelled) {
+                    spell_checked.push(suggesters.len());
+                }
                 suggesters.push(parse_suggestion(suggestion, &engine, info)?);
             }
         }
@@ -939,6 +949,14 @@ impl Rule {
             category_type: None,
             enabled: true,
             filter,
+            spelling: if spell_checked.is_empty() {
+                None
+            } else {
+                Some(SpellingCheck {
+                    suggesters: spell_checked,
+                    in_message: spell_message,
+                })
+            },
         })
     }
 }

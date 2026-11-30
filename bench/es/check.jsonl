@@ -90,3 +90,4 @@
 {"id": "palabras-unidas-2", "cat": "ortografía", "text": "Eso es fito-sanitario.", "errors": [{"span": "fito-sanitario", "fix": "fitosanitario"}]}
 {"id": "sugerencias-1", "cat": "ortografía", "text": "Habías de ahorar lo que pudieras.", "errors": [{"span": "ahorar", "fix": "ahorrar"}]}
 {"id": "sugerencias-2", "cat": "verbos", "text": "Le daos esto a tu hermano.", "errors": [{"span": "daos", "fix": "das"}]}
+{"id": "ok-26", "cat": "correcta", "text": "Cuenta con hablantes en todo el mundo.", "errors": []}

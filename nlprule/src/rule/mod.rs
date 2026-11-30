@@ -347,6 +347,16 @@ fn pattern_tokens<'t>(
     tokens
 }
 
+/// `suppress_misspelled="yes"` of LanguageTool: the forms of the `<match>`es of these suggestions must be known
+/// to the tagger, else the suggestion is dropped (`<mistake/>` in `MatchState`).
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub(crate) struct SpellingCheck {
+    /// Indices of the checked suggesters.
+    pub(crate) suggesters: Vec<usize>,
+    /// The attribute is on the `<message>` (all the suggestions): without a suggestion left, no match.
+    pub(crate) in_message: bool,
+}
+
 /// An iterator over [Suggestion][crate::types::Suggestion]s.
 pub struct Suggestions<'a, 't> {
     rule: &'a Rule,
@@ -374,11 +384,32 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
             let start_group = graph.by_id(start);
             let end_group = graph.by_id(end);
 
+            let is_known = |text: &str| sentence.tagger().get_tags(text).next().is_some();
             let mut replacements: Vec<String> = rule
                 .suggesters
                 .iter()
-                .flat_map(|x| x.apply(sentence, &graph, start, end))
+                .enumerate()
+                .flat_map(|(i, x)| {
+                    let checked = rule
+                        .spelling
+                        .as_ref()
+                        .map_or(false, |spelling| spelling.suggesters.contains(&i));
+                    let check: Option<&dyn Fn(&str) -> bool> =
+                        if checked { Some(&is_known) } else { None };
+                    x.apply_checked(sentence, &graph, start, end, check)
+                })
                 .collect();
+            // LanguageTool: a `suppress_misspelled` message without a suggestion left makes no match; a
+            // suggestion-level one keeps the match without suggestions
+            let mut spelling_emptied = false;
+            if let Some(spelling) = &rule.spelling {
+                if replacements.is_empty() && !spelling.suggesters.is_empty() {
+                    if spelling.in_message {
+                        return None;
+                    }
+                    spelling_emptied = true;
+                }
+            }
 
             // a filter may change the message, so it is built first for those rules
             let mut message = None;
@@ -464,7 +495,11 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
 
             // rules without suggestions of their own (only a message) and rules with a filter
             // warn even without replacements, as in LanguageTool
-            if !replacements.is_empty() || rule.suggesters.is_empty() || rule.filter.is_some() {
+            if !replacements.is_empty()
+                || rule.suggesters.is_empty()
+                || rule.filter.is_some()
+                || spelling_emptied
+            {
                 Some(Suggestion::new(
                     rule.id.to_string(),
                     message.unwrap_or_else(|| {
@@ -516,6 +551,9 @@ pub struct Rule {
     /// binary); [Rules][crate::Rules] stores the filters after the rules.
     #[serde(skip)]
     pub(crate) filter: Option<match_filter::MatchFilter>,
+    /// `suppress_misspelled` (stored after the rules in the binary, see `RulesSpelling` in `rules.rs`).
+    #[serde(skip)]
+    pub(crate) spelling: Option<SpellingCheck>,
 }
 
 impl fmt::Display for Rule {

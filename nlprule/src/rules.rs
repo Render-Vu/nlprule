@@ -6,7 +6,7 @@ use crate::{
     rule::id::Selector,
     rule::match_filter::{ConfusionPairs, MatchFilter},
     rule::MatchSentence,
-    rule::Rule,
+    rule::{Rule, SpellingCheck},
     spell::Speller,
     tokenizer::Tokenizer,
     Error,
@@ -71,6 +71,13 @@ impl Rules {
         };
         let tables =
             read_section::<_, RulesTables>(&mut reader, "filter tables").unwrap_or_default();
+        let spelling =
+            read_section::<_, RulesSpelling>(&mut reader, "spelling checks").unwrap_or_default();
+        for (i, check) in spelling.checks {
+            if let Some(rule) = rules.rules.get_mut(i) {
+                rule.spelling = Some(check);
+            }
+        }
         let confusion_pairs = Arc::new(tables.confusion_pairs);
         for (i, mut filter) in extra.filters {
             if let MatchFilter::ConfusionCheck(filter) = &mut filter {
@@ -103,7 +110,14 @@ impl Rules {
         let tables = RulesTablesRef {
             confusion_pairs: confusion_pairs.as_deref().unwrap_or(&empty),
         };
-        Ok(bincode::serialize_into(&mut writer, &tables)?)
+        bincode::serialize_into(&mut writer, &tables)?;
+        let checks: Vec<(usize, SpellingCheck)> = self
+            .rules
+            .iter()
+            .enumerate()
+            .filter_map(|(i, rule)| rule.spelling.clone().map(|check| (i, check)))
+            .collect();
+        Ok(bincode::serialize_into(&mut writer, &RulesSpelling { checks })?)
     }
 
     /// All rules ordered by priority.
@@ -268,6 +282,13 @@ struct RulesExtra {
 #[derive(Deserialize, Default)]
 struct RulesTables {
     confusion_pairs: ConfusionPairs,
+}
+
+/// `suppress_misspelled` of the rules, by index, after the [RulesTables]. Without it the suggestions are not
+/// checked. Something new goes in a new section after this one.
+#[derive(Serialize, Deserialize, Default)]
+struct RulesSpelling {
+    checks: Vec<(usize, SpellingCheck)>,
 }
 
 /// [RulesTables] for writing, without copying the tables.

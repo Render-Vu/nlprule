@@ -275,3 +275,14 @@ fn find_suggestions_filter() {
     // `suppressMatch:true` and no speller: no suggestion, no match
     assert_eq!(first("Est`n aquí.", "APOSTROFO_ACENTO", None), None);
 }
+
+#[test]
+fn suppress_misspelled_suggestions() {
+    // `suppress_misspelled="yes"`: the forms of the matches must be known to the tagger, checked against
+    // LanguageTool 6.8
+    assert!(replacements("Cuenta con hablantes en todo el mundo.", "NO_SEPARADO").is_empty());
+    assert_eq!(
+        replacements("Él es co responsable de los gastos.", "NO_SEPARADO"),
+        vec![vec!["corresponsable"]]
+    );
+}
