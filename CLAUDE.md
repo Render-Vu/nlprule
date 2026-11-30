@@ -183,9 +183,11 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
 - Frecuencias: `es_freq.txt` va en minúsculas (la clase más alta), pero morfologik ordena por la clase de la forma
   como está escrita («Das» A, «das» L). Las 1681 formas en que difieren van como líneas `=Forma n`
   (`Frequencies::get_exact`); las demás consultas no las ven.
-- Mayúscula de las sugerencias al inicio de frase: el `Synthesizer` la pone siempre (`finish`), LanguageTool solo si
-  el texto original la lleva («habían muchas…» → LanguageTool «había», fork «Había»). Por confirmar el cambio (afecta
-  a todas las reglas).
+- Mayúsculas de las sugerencias como LanguageTool (`Synthesizer::finish`): mayúscula inicial solo si el primer token
+  marcado la lleva (no por estar al inicio de frase), todo en mayúsculas si el fragmento lo está, y nada si la primera
+  sugerencia empieza por una referencia y alguna `<match>` de la regla convierte (`preserve` también:
+  `Synthesizer::preserves_case`). El mensaje no se ajusta. Las correcciones de los ejemplos se comparan tal cual (el
+  nlprule original las capitalizaba en la posición 0 y escondía la diferencia).
 - `suppress_misspelled="yes"` (en `<message>` o `<suggestion>`) no usa el corrector sino el **tagger**: cada forma de
   un `<match>` de esas sugerencias que el tagger no conoce es un `<mistake/>` (`MatchState`) y su sugerencia se borra; si
   estaba en el mensaje y no queda ninguna, no hay aviso. Va en `Rule::spelling`, en la sección `RulesSpelling` del binario.

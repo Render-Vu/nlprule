@@ -2,7 +2,7 @@ use std::{ops::Range, sync::Arc};
 
 use super::{structure, Error};
 use crate::{tokenizer::tag::Tagger, types::*};
-use crate::{utils, utils::regex::Regex};
+use crate::utils::regex::Regex;
 use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
 
@@ -891,20 +891,9 @@ impl Rule {
                         }
 
                         if let Some(correction_text) = correction {
-                            let mut replacements: Vec<_> =
+                            // as written: LanguageTool does not capitalize suggestions at the sentence start
+                            let replacements: Vec<_> =
                                 correction_text.split('|').map(|x| x.to_string()).collect();
-
-                            replacements = if chars_before == 0 {
-                                // title case if at start
-                                replacements
-                                    .into_iter()
-                                    .map(|x| {
-                                        utils::apply_to_first(&x, |c| c.to_uppercase().collect())
-                                    })
-                                    .collect()
-                            } else {
-                                replacements
-                            };
 
                             suggestion = Some(Suggestion::new(
                                 "_Test".into(),

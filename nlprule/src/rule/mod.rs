@@ -385,6 +385,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
             let end_group = graph.by_id(end);
 
             let is_known = |text: &str| sentence.tagger().get_tags(text).next().is_some();
+            let adjust_case = grammar::Synthesizer::preserves_case(&rule.suggesters);
             let mut replacements: Vec<String> = rule
                 .suggesters
                 .iter()
@@ -396,7 +397,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                         .map_or(false, |spelling| spelling.suggesters.contains(&i));
                     let check: Option<&dyn Fn(&str) -> bool> =
                         if checked { Some(&is_known) } else { None };
-                    x.apply_checked(sentence, &graph, start, end, check)
+                    x.apply_checked(sentence, &graph, start, end, check, adjust_case)
                 })
                 .collect();
             // LanguageTool: a `suppress_misspelled` message without a suggestion left makes no match; a

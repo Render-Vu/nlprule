@@ -144,6 +144,33 @@ impl PosReplacer {
     }
 }
 
+impl Synthesizer {
+    /// `matchPreservesCase` of LanguageTool for the suggestions of a rule: false (the case is not adjusted) if the
+    /// first suggestion starts with a match (`\\N` or `<match>`) and one of the matches converts the case.
+    // TODO: LanguageTool checks the suggestions in the message and those after it separately
+    pub(crate) fn preserves_case(suggesters: &[Synthesizer]) -> bool {
+        let first_is_match = suggesters
+            .first()
+            .and_then(|x| x.parts.first())
+            .map_or(false, |x| x.as_match().is_some());
+        let converts = suggesters
+            .iter()
+            .flat_map(|x| x.parts.iter())
+            .filter_map(SynthesizerPart::as_match)
+            .any(Match::has_conversion);
+        !(first_is_match && converts)
+    }
+}
+
+/// `StringTools.isMixedCase`: not all uppercase, not capitalized, and with an uppercase letter.
+fn is_mixed_case(s: &str) -> bool {
+    let all_upper = !s.chars().any(char::is_lowercase);
+    let mut chars = s.chars();
+    let capitalized = chars.next().map_or(false, char::is_uppercase)
+        && chars.all(|c| !(c.is_alphabetic() && !c.is_lowercase()));
+    !all_upper && !capitalized && s.chars().any(char::is_uppercase)
+}
+
 pub(crate) fn is_special_pos(pos: &str) -> bool {
     matches!(pos, "" | "UNKNOWN" | "SENT_START" | "SENT_END")
 }
@@ -182,10 +209,10 @@ impl Match {
             .collect()
     }
 
-    /// Whether the case is set by the conversion. [Conversion::Preserve] only adds uppercase where
-    /// the matched text has it, so the suggestion is still capitalized at the start of a sentence.
+    /// Whether the match converts the case (`Match.convertsCase` of LanguageTool, also with `preserve`): then the
+    /// case of the suggestion is not adjusted (`matchPreservesCase`).
     fn has_conversion(&self) -> bool {
-        !matches!(self.conversion, Conversion::Nop | Conversion::Preserve)
+        !matches!(self.conversion, Conversion::Nop)
     }
 }
 
@@ -266,7 +293,7 @@ impl Synthesizer {
         start: GraphId,
         end: GraphId,
     ) -> Vec<String> {
-        self.apply_checked(sentence, graph, start, end, None)
+        self.apply_checked(sentence, graph, start, end, None, true)
     }
 
     /// As [Synthesizer::apply]; with `is_known`, only the forms of the matches it accepts (`suppress_misspelled` of
@@ -278,6 +305,7 @@ impl Synthesizer {
         start: GraphId,
         _end: GraphId,
         is_known: Option<&dyn Fn(&str) -> bool>,
+        adjust_case: bool,
     ) -> Vec<String> {
         let mut outputs = vec![String::new()];
 
@@ -299,7 +327,7 @@ impl Synthesizer {
 
         outputs
             .iter()
-            .map(|x| self.finish(x, sentence, graph, start))
+            .map(|x| self.finish(x, sentence, graph, start, _end, adjust_case))
             .collect()
     }
 
@@ -309,7 +337,7 @@ impl Synthesizer {
         &self,
         sentence: &MatchSentence,
         graph: &MatchGraph,
-        start: GraphId,
+        _start: GraphId,
         _end: GraphId,
     ) -> String {
         let mut output = String::new();
@@ -329,43 +357,59 @@ impl Synthesizer {
             }
         }
 
-        self.finish(&output, sentence, graph, start)
+        // LanguageTool does not adjust the case of the message
+        utils::normalize_whitespace(&output)
     }
 
+    /// The case of a suggestion as `PatternRuleMatcher` and `RuleMatch` of LanguageTool: all uppercase if the tokens
+    /// from the first marked one to the last matched one are, else uppercase first letter if the first marked token
+    /// (after the sentence start) starts with one. `adjust_case` is false for rules whose case comes from their
+    /// matches (see [Synthesizer::preserves_case]).
     fn finish(
         &self,
         output: &str,
         sentence: &MatchSentence,
         graph: &MatchGraph,
         start: GraphId,
+        end: GraphId,
+        adjust_case: bool,
     ) -> String {
-        let starts_with_conversion = match &self.parts[..] {
-            [first, ..] => first.as_match().map_or(false, Match::has_conversion),
-            _ => false,
-        };
-
         let suggestion = utils::normalize_whitespace(output);
+        if !adjust_case || !self.use_titlecase_adjust {
+            return suggestion;
+        }
 
-        // if the suggestion does not start with a case conversion match, make it title case if:
-        // * at sentence start
-        // * the replaced text is title case
-        let make_uppercase = !starts_with_conversion
-            && graph.groups()[graph.get_index(start)..]
-                .iter()
-                .find_map(|x| x.tokens(sentence).next())
-                .map(|first_token| {
-                    (self.use_titlecase_adjust
-                        && first_token
-                            .word()
-                            .as_str()
-                            .chars()
-                            .next() // a word is expected to always have at least one char, but be defensive here
-                            .map_or(false, char::is_uppercase))
-                        || first_token.span().start() == sentence.span().start()
-                })
-                .unwrap_or(false);
+        // the tokens from the first marked one (not the sentence start) to the last matched one
+        let tokens: Vec<&Token> = graph.groups()[graph.get_index(start)..]
+            .iter()
+            .flat_map(|x| x.tokens(sentence))
+            .filter(|x| !x.word().as_str().is_empty())
+            .collect();
+        let first_token = match tokens.first() {
+            Some(token) => token,
+            None => return suggestion,
+        };
+        let first_text = first_token.word().as_str();
 
-        if make_uppercase {
+        // `StringTools.isAllUppercase(List)`: all tokens without lowercase letters, not all without letters
+        let all_upper = tokens.iter().all(|x| !x.word().as_str().chars().any(char::is_lowercase))
+            && tokens.iter().any(|x| x.word().as_str().chars().any(char::is_alphabetic))
+            // one-char words (A, J', L') are not enough
+            && (first_text.replace('\'', "").chars().count() > 1 || tokens.len() > 1);
+        if all_upper && !(is_mixed_case(&suggestion) && !suggestion.contains(' ')) {
+            // do not create a suggestion equal to the marked text
+            let marked = sentence.slice(crate::types::Span::from_positions(
+                graph.by_id(start).span.start(),
+                graph.by_id(end).span.end(),
+            ));
+            let upper = suggestion.to_uppercase();
+            if marked != upper {
+                return upper;
+            }
+            return suggestion;
+        }
+
+        if first_text.chars().next().map_or(false, char::is_uppercase) {
             // a filter fills the placeholder later: the case goes in the placeholder
             if let Some(rest) = suggestion.strip_prefix("{suggestion}") {
                 return format!("{{Suggestion}}{}", rest);
