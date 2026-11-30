@@ -21,6 +21,7 @@ use std::{
 };
 
 pub mod chunk;
+pub mod chunker_lt;
 pub mod multiword;
 pub(crate) mod sentencizer;
 pub mod tag;
@@ -158,6 +159,12 @@ struct TokenizerExtra {
     additional_tags: tag::AdditionalTags,
 }
 
+/// The lists of LanguageTool's `MultiWordChunker`s, after the [TokenizerExtra] in the binary.
+#[derive(Serialize, Deserialize, Default)]
+struct TokenizerChunkers {
+    lists: Vec<chunker_lt::ChunkerList>,
+}
+
 /// The complete Tokenizer doing tagging, chunking and disambiguation.
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct Tokenizer {
@@ -167,6 +174,12 @@ pub struct Tokenizer {
     pub(crate) multiword_tagger: Option<MultiwordTagger>,
     pub(crate) tagger: Arc<Tagger>,
     pub(crate) lang_options: TokenizerLangOptions,
+    /// The lists of LanguageTool's `MultiWordChunker`s (a section after the tokenizer in the binary); with them,
+    /// they are applied instead of the `multiword_tagger`.
+    #[serde(skip)]
+    pub(crate) chunker_lists: Vec<chunker_lt::ChunkerList>,
+    #[serde(skip)]
+    pub(crate) chunkers: Vec<chunker_lt::Chunker>,
 }
 
 impl Tokenizer {
@@ -187,8 +200,19 @@ impl Tokenizer {
             if let Some(tagger) = Arc::get_mut(&mut tokenizer.tagger) {
                 tagger.additional_tags = extra.additional_tags;
             }
+            if let Some(chunkers) =
+                crate::rules::read_section::<_, TokenizerChunkers>(&mut reader, "multiword chunkers")
+            {
+                tokenizer.set_chunker_lists(chunkers.lists);
+            }
         }
         Ok(tokenizer)
+    }
+
+    /// Uses LanguageTool's `MultiWordChunker`s with these lists (in order) instead of the multiword tagger.
+    pub(crate) fn set_chunker_lists(&mut self, lists: Vec<chunker_lt::ChunkerList>) {
+        self.chunkers = lists.iter().map(chunker_lt::Chunker::new).collect();
+        self.chunker_lists = lists;
     }
 
     /// Serializes this tokenizer to a writer, with the [TokenizerExtra] after it.
@@ -197,7 +221,11 @@ impl Tokenizer {
         let extra = TokenizerExtra {
             additional_tags: self.tagger.additional_tags,
         };
-        Ok(bincode::serialize_into(&mut writer, &extra)?)
+        bincode::serialize_into(&mut writer, &extra)?;
+        let chunkers = TokenizerChunkers {
+            lists: self.chunker_lists.clone(),
+        };
+        Ok(bincode::serialize_into(&mut writer, &chunkers)?)
     }
 
     /// Gets all disambigation rules in the order they are applied.
@@ -377,7 +405,9 @@ impl Tokenizer {
             chunker.apply(&mut sentence);
         }
 
-        if let Some(multiword_tagger) = &self.multiword_tagger {
+        if !self.chunkers.is_empty() {
+            chunker_lt::apply(&self.chunkers, &mut sentence);
+        } else if let Some(multiword_tagger) = &self.multiword_tagger {
             multiword_tagger.apply(&mut sentence);
         }
 

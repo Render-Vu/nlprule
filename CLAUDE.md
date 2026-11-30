@@ -198,6 +198,11 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
   siguiente (`SynthesizerPart::MatchSkipped`, `grammar.rs::skipped_text`).
 - El corrector (`MORFOLOGIK_RULE_ES`) no marca un token con alguna etiqueta real (también de la desambiguación o de
   `additionalTags`), salvo los de `prohibit.txt`: `setIgnoreTaggedWords` de LanguageTool (D-40, `NativeRules::is_tagged`).
+- Multipalabras como `MultiWordChunker` de LanguageTool (D-41, `tokenizer/chunker_lt.rs`): `"multiword_chunkers"` en
+  `configs/es/tokenizer.json` (JSON crudo; las listas van en `TokenizerChunkers`, sección tras `TokenizerExtra`) sustituye
+  al `MultiwordTagger`; con `remove_previous_tags`, los tokens de la multipalabra se quedan solo con su lectura. Las
+  lecturas van **congeladas**: sin eso la desambiguación del fork las quita (LanguageTool no; TODO: por qué). Mapas FST y
+  buffers planos: con `HashMap` (~100 000 claves) el RSS subía 30 MiB por fragmentación.
 - `additionalTags` de `SpanishTagger` (D-39) en `tokenizer/tag/spanish.rs`: lecturas para palabras sin ninguna
   («ecográficamente» `RG`, «autoconsidera», «superbonito», «templado-frescos»), y el tokenizer no parte una palabra con
   guion que el tagger reconoce. Se activa con `"additional_tags": "es"` en `configs/es/tokenizer.json` (JSON crudo) y va

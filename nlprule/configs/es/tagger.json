@@ -84,7 +84,10 @@
         "SP:RG",
         "_Latin_",
         "_allow_apostrophe",
-        "_english_ignore_"
+        "_english_ignore_",
+        "NCMNSP0",
+        "NPCSO0",
+        "_french_"
     ],
     "retain_last": true
 }

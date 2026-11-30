@@ -182,6 +182,14 @@ pub fn compile(
         None
     };
 
+    let chunker_lists = utils::tokenizer_chunker_lists(&lang_code, build_dir.as_ref())?;
+    // LanguageTool's chunkers replace the multiword tagger
+    let multiword_tagger = if chunker_lists.is_empty() {
+        multiword_tagger
+    } else {
+        None
+    };
+
     info!("Creating tokenizer.");
     let skip_unsupported = utils::tokenizer_skip_unsupported(&lang_code);
     let tokenizer = Tokenizer::from_xml(
@@ -193,6 +201,8 @@ pub fn compile(
         tokenizer_lang_options,
         skip_unsupported,
     )?;
+    let mut tokenizer = tokenizer;
+    tokenizer.set_chunker_lists(chunker_lists);
     tokenizer.to_writer(tokenizer_dest)?;
 
     if paths.confusion_pairs_path.exists() {

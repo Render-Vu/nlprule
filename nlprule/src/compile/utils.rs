@@ -71,6 +71,36 @@ pub(crate) fn tokenizer_additional_tags(lang_code: &str) -> crate::tokenizer::ta
     }
 }
 
+/// The lists of LanguageTool's `MultiWordChunker`s for the language (`"multiword_chunkers"` in `tokenizer.json`, a
+/// compile-time option read from the raw JSON), in order, with the files relative to the build directory.
+pub(crate) fn tokenizer_chunker_lists(
+    lang_code: &str,
+    build_dir: &std::path::Path,
+) -> Result<Vec<crate::tokenizer::chunker_lt::ChunkerList>, crate::Error> {
+    let mut lists = Vec::new();
+    let configs = TOKENIZER_CONFIGS_RAW
+        .get(lang_code)
+        .and_then(|config| config.get("multiword_chunkers"))
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for config in configs {
+        let flag = |key: &str| config.get(key).and_then(serde_json::Value::as_bool).unwrap_or(false);
+        let file = config.get("file").and_then(serde_json::Value::as_str).unwrap_or_default();
+        lists.push(crate::tokenizer::chunker_lt::ChunkerList {
+            text: std::fs::read_to_string(build_dir.join(file))?,
+            allow_first_capitalized: flag("allow_first_capitalized"),
+            allow_all_uppercase: flag("allow_all_uppercase"),
+            default_tag: config
+                .get("default_tag")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string),
+            remove_previous_tags: flag("remove_previous_tags"),
+        });
+    }
+    Ok(lists)
+}
+
 /// Gets the tokenizer language options for the language code
 pub(crate) fn tokenizer_lang_options(lang_code: &str) -> Option<TokenizerLangOptions> {
     TOKENIZER_LANG_OPTIONS.get(lang_code).cloned()

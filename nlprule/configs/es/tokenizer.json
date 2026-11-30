@@ -2,6 +2,14 @@
     "allow_errors": true,
     "skip_unsupported": true,
     "additional_tags": "es",
+    "multiword_chunkers": [
+        {
+            "file": "tags/multiwords.txt",
+            "allow_first_capitalized": true,
+            "allow_all_uppercase": true,
+            "remove_previous_tags": true
+        }
+    ],
     "ignore_ids": [
         "DISAMBIGUATION/IGNORE_ENGLISH_WORDS",
         "DISAMBIGUATION/IGNORE_ENGLISH_WORDS2"

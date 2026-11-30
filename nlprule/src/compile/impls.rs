@@ -487,6 +487,8 @@ impl Tokenizer {
             multiword_tagger,
             rules,
             lang_options,
+            chunker_lists: Vec::new(),
+            chunkers: Vec::new(),
         })
     }
 }
