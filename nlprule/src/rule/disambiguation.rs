@@ -72,11 +72,16 @@ impl Disambiguation {
                     for token in group.into_iter() {
                         match data_or_filter {
                             either::Left(data) => {
-                                token.word_mut().retain(|x| {
-                                    !(*x.pos() == data.pos.as_ref_id()
-                                        && (data.lemma.as_ref().is_empty()
-                                            || *x.lemma() == data.lemma.as_ref_id()))
-                                });
+                                // `AnalyzedToken.matches`: a `<wd>` without `pos` (or without `lemma`) matches
+                                // any; one without both matches nothing
+                                let no_pos = data.pos.as_ref_id().as_str().is_empty();
+                                let no_lemma = data.lemma.as_ref().is_empty();
+                                if !(no_pos && no_lemma) {
+                                    token.word_mut().retain(|x| {
+                                        !((no_pos || *x.pos() == data.pos.as_ref_id())
+                                            && (no_lemma || *x.lemma() == data.lemma.as_ref_id()))
+                                    });
+                                }
                             }
                             either::Right(filter) => {
                                 filter.remove(token.word_mut());

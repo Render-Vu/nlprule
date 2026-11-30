@@ -132,9 +132,14 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
 - Para cambios que no deben alterar resultados (optimizaciones): volcar tokens, lemas, etiquetas,
   sugerencias y autocompletado de un corpus antes y después y comparar byte a byte; el banco solo
   mide calidad sobre 75 frases.
-- Cada token lleva lecturas especiales (etiqueta `""`, `UNKNOWN`, `SENT_END`) con la propia forma como
-  lema. La síntesis y la unificación las ignoran; una excepción negada sobre el lema (`<exception
-  inflected="yes" negate="yes">`) sí las ve y anula el token (por eso `ERAR/4` no detecta).
+- Cada token lleva lecturas especiales (etiqueta `""`, `UNKNOWN`, `SENT_END`) con la propia forma como lema, que
+  LanguageTool no tiene. La síntesis y la unificación las ignoran, y el lema (`inflected`) solo se compara con ellas
+  si el token no tiene otra lectura (`WordDataMatcher`, D-44; antes `ERAR/4` no detectaba). Comparaciones del motor
+  como en Java (D-44): un texto vacío (`SENT_START`) se compara con la regex (`[^.,]*` encaja); un `<wd>` sin `pos` o
+  sin `lemma` en `remove` vale para cualquiera.
+- Traza de la desambiguación: `NLPRULE_TRACE=1` imprime cada cambio (regla, token, lecturas antes y después) en stderr.
+  Para comparar con LanguageTool: oráculos `data/oracle/Tags.java` (lecturas), `RawTag.java` (tagger sin
+  desambiguación), `Ws.java` (espacio delante), `Toks.java` (tokens).
 - Unificación como LanguageTool: solo cuentan las lecturas que encajan con el token del patrón (en
   `<and>`, con el primero). El compilador envuelve cada token de un `<and>` en su propio `AndAtom`
   (`AndAtom::group`) para que `Atom::reading_matcher` lo reconozca.
@@ -262,7 +267,7 @@ Siguiente, por impacto:
    que los binarios), usadas por el corrector.
 3. Restos del compilador y del tokenizer: `<match>` con `postag_replace` dentro de `<token>` (7); tokens distintos de
    LanguageTool: ver abajo;
-   excepciones negadas sobre el lema (ver trampas); antipatrones con `<unify>` y `<unify-ignore>` opcional no
+   antipatrones con `<unify>` y `<unify-ignore>` opcional no
    paran el aviso (`AGREEMENT_POSTPONED_ADJ`, «comparadas con (algunas)…»); tokens distintos de LanguageTool en 9 de 6701 ejemplos (`’` → `'`, «4,9.27», casos sueltos).
 4. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
 5. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).

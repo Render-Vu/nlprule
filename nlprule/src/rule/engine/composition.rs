@@ -34,12 +34,10 @@ impl Matcher {
         context: Option<Context>,
         case_sensitive: Option<bool>,
     ) -> bool {
-        if input.is_empty() {
-            return if self.empty_always_false {
-                false
-            } else {
-                self.negate
-            };
+        // an empty text (the sentence start) is matched as any other, as `Pattern.matches` in LanguageTool:
+        // `[^.,]*` or `.*` match it, a word does not
+        if input.is_empty() && self.empty_always_false {
+            return false;
         }
         let case_sensitive = case_sensitive.unwrap_or(self.case_sensitive);
 
@@ -132,7 +130,14 @@ impl WordDataMatcher {
         context: Option<Context>,
         case_sensitive: Option<bool>,
     ) -> bool {
+        // the special readings of the fork (lemma = the form) do not exist in LanguageTool: a lemma (`inflected`)
+        // is matched against them only if the token has no other reading (an unknown word, `lemmaOrToken`)
+        let special = |x: &WordData| matches!(x.pos().as_str(), "" | "UNKNOWN" | "SENT_END");
+        let skip_special = self.inflect_matcher.is_some() && input.iter().any(|x| !special(x) && x.pos().as_str() != "SENT_START");
         input.iter().any(|x| {
+            if skip_special && special(x) {
+                return false;
+            }
             let pos_matches = self
                 .pos_matcher
                 .as_ref()

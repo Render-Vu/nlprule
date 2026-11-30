@@ -150,6 +150,25 @@ impl<'t> Iterator for SentenceIter<'t> {
     }
 }
 
+lazy_static::lazy_static! {
+    /// Whether the changes of the disambiguation are printed (`NLPRULE_TRACE` set).
+    static ref TRACE: bool = std::env::var_os("NLPRULE_TRACE").is_some();
+}
+
+/// The readings of each token as `lemma/TAG`, for the trace.
+fn readings(sentence: &IncompleteSentence) -> Vec<Vec<String>> {
+    sentence
+        .iter()
+        .map(|t| {
+            t.word()
+                .tags()
+                .iter()
+                .map(|x| format!("{}/{}", x.lemma().as_str(), x.pos().as_str()))
+                .collect()
+        })
+        .collect()
+}
+
 /// Data of the tokenizer stored after it in the binary, outside the serialized [Tokenizer] (whose structs can not
 /// get new fields): binaries without it still load, and older code reads newer binaries. Something new goes in a new
 /// section after this one.
@@ -275,7 +294,22 @@ impl Tokenizer {
                 .find_first(|_| true);
 
             if let Some((index, changes)) = result {
+                // `NLPRULE_TRACE=1`: print each change of the disambiguation (to compare with LanguageTool)
+                let before = TRACE.then(|| readings(&sentence));
                 self.rules[index].change(&mut sentence, changes);
+                if let Some(before) = before {
+                    for ((token, after), before) in sentence.iter().zip(readings(&sentence)).zip(before) {
+                        if after != before {
+                            eprintln!(
+                                "TRACE {} [{}] {:?} -> {:?}",
+                                self.rules[index].id,
+                                token.word().text().as_str(),
+                                before,
+                                after
+                            );
+                        }
+                    }
+                }
                 i = index + 1;
             } else {
                 i = n;
