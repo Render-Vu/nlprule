@@ -196,6 +196,8 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
   enero): `ES_DATE_WEEKDAY/1` y `DATE_NEW_YEAR/0` fallan en `test` y está bien.
 - `include_skipped`: nlprule guarda los tokens que salta un `skip` en grupos propios del grafo, entre el elemento y el
   siguiente (`SynthesizerPart::MatchSkipped`, `grammar.rs::skipped_text`).
+- El corrector (`MORFOLOGIK_RULE_ES`) no marca un token con alguna etiqueta real (también de la desambiguación o de
+  `additionalTags`), salvo los de `prohibit.txt`: `setIgnoreTaggedWords` de LanguageTool (D-40, `NativeRules::is_tagged`).
 - `additionalTags` de `SpanishTagger` (D-39) en `tokenizer/tag/spanish.rs`: lecturas para palabras sin ninguna
   («ecográficamente» `RG`, «autoconsidera», «superbonito», «templado-frescos»), y el tokenizer no parte una palabra con
   guion que el tagger reconoce. Se activa con `"additional_tags": "es"` en `configs/es/tokenizer.json` (JSON crudo) y va

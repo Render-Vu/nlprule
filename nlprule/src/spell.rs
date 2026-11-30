@@ -295,6 +295,11 @@ impl Speller {
         false
     }
 
+    /// Whether the word is in the prohibited words (`prohibit.txt`), as written or in lowercase.
+    pub fn is_prohibited(&self, word: &str) -> bool {
+        self.prohibited.contains(word) || self.prohibited.contains(&word.to_lowercase())
+    }
+
     /// Whether the word is misspelled. Tokens which are not words (numbers, punctuation, URLs) never are.
     pub fn is_misspelled(&self, tagger: &Tagger, word: &str) -> bool {
         if !is_checkable(word) {

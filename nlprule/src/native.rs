@@ -227,6 +227,9 @@ impl NativeRules {
                 // single letters which are not words are initials, abbreviations or variables
                 text(token).chars().nth(1).is_some()
                     && !token.ignore_spelling()
+                    // `setIgnoreTaggedWords` of the Spanish speller: a tagged word (also by the disambiguation or
+                    // `additionalTags`) is not checked, unless it is prohibited
+                    && !(Self::is_tagged(token) && !speller.is_prohibited(text(token)))
                     && !is_abbreviation(tokens, *i)
                     && !is_in_code_like_chunk(sentence, token)
                     && speller.is_misspelled(tagger, text(token))
@@ -244,7 +247,18 @@ impl NativeRules {
             .collect()
     }
 
-    /// `ES_SIMPLE_REPLACE_SIMPLE`: words from `replace.txt`.
+    /// `AnalyzedTokenReadings.isTagged` of LanguageTool: a reading with a tag (not the special ones of the fork, which
+/// stand for LanguageTool's `null`, nor `SENT_END`/`PARA_END`).
+fn is_tagged(token: &Token) -> bool {
+    token.word().tags().iter().any(|x| {
+        !matches!(
+            x.pos().as_str(),
+            "" | "UNKNOWN" | "SENT_START" | "SENT_END" | "PARA_END"
+        )
+    })
+}
+
+/// `ES_SIMPLE_REPLACE_SIMPLE`: words from `replace.txt`.
     fn simple_replace(&self, sentence: &Sentence, output: &mut Vec<Suggestion>) {
         if self.replacements.is_empty() {
             return;
