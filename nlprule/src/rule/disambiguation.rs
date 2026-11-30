@@ -57,6 +57,8 @@ pub enum Disambiguation {
     ),
     Unify(Vec<Vec<PosFilter>>, Vec<Option<PosFilter>>, Vec<bool>),
     Nop,
+    /// `ignore_spelling`: the spell checker skips the tokens. New variants go at the end.
+    IgnoreSpelling,
 }
 
 impl Disambiguation {
@@ -208,6 +210,13 @@ impl Disambiguation {
                 }
             }
             Disambiguation::Nop => {}
+            Disambiguation::IgnoreSpelling => {
+                for group in groups {
+                    for token in group {
+                        token.set_ignore_spelling();
+                    }
+                }
+            }
         }
     }
 }

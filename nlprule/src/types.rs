@@ -345,6 +345,8 @@ pub struct IncompleteToken<'t> {
     is_sentence_end: bool,
     has_space_before: bool,
     chunks: Vec<String>,
+    /// Set by the disambiguation (`ignore_spelling`): the spell checker skips the token.
+    ignore_spelling: bool,
 }
 
 impl<'t> IncompleteToken<'t> {
@@ -361,7 +363,13 @@ impl<'t> IncompleteToken<'t> {
             is_sentence_end,
             has_space_before,
             chunks,
+            ignore_spelling: false,
         }
+    }
+
+    /// Makes the spell checker skip this token (`ignore_spelling` of LanguageTool's disambiguation).
+    pub(crate) fn set_ignore_spelling(&mut self) {
+        self.ignore_spelling = true;
     }
 
     /// Converts this incomplete token to a complete token.
@@ -392,6 +400,7 @@ impl<'t> IncompleteToken<'t> {
             span: self.span,
             has_space_before: self.has_space_before,
             chunks: self.chunks,
+            ignore_spelling: self.ignore_spelling,
         }
     }
 
@@ -425,6 +434,12 @@ impl<'t> IncompleteToken<'t> {
         self.has_space_before
     }
 
+    /// Whether the spell checker skips this token (`ignore_spelling` of the disambiguation, as LanguageTool's
+    /// `isIgnoredBySpeller`).
+    pub fn ignore_spelling(&self) -> bool {
+        self.ignore_spelling
+    }
+
     /// Chunks associated with this token.
     pub fn chunks(&self) -> &[String] {
         &self.chunks
@@ -451,6 +466,7 @@ pub struct Token<'t> {
     span: Span,
     has_space_before: bool,
     chunks: Vec<String>,
+    ignore_spelling: bool,
 }
 
 lazy_static! {
@@ -468,6 +484,7 @@ lazy_static! {
             span: Span::default(),
             has_space_before: false,
             chunks: Vec::new(),
+            ignore_spelling: false,
         }
     };
 }
@@ -496,6 +513,12 @@ impl<'t> Token<'t> {
     /// Whether this token has one or more whitespace characters before.
     pub fn has_space_before(&self) -> bool {
         self.has_space_before
+    }
+
+    /// Whether the spell checker skips this token (`ignore_spelling` of the disambiguation, as LanguageTool's
+    /// `isIgnoredBySpeller`).
+    pub fn ignore_spelling(&self) -> bool {
+        self.ignore_spelling
     }
 
     /// Chunks associated with this token.

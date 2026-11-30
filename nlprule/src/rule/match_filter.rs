@@ -597,6 +597,78 @@ fn is_capitalized_word(word: &str) -> bool {
     chars.next().map_or(false, char::is_uppercase) && chars.all(|c| !c.is_uppercase())
 }
 
+/// `MultitokenSpellerFilter` of LanguageTool (6.8, Spanish): the suggestions of the multitoken speller
+/// ([Speller::multitoken_suggestions]) for the marked text replace those of the rule; without any, no match. The
+/// arguments (`keepSpaces`, `requireRegexp`) are not read by the Java filter in 6.8.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub(crate) struct MultitokenSpeller;
+
+impl MultitokenSpeller {
+    fn apply(&self, input: &FilterInput, tagger: &Tagger) -> Option<Vec<String>> {
+        // the tokens of the pattern (not the sentence start)
+        let tokens: Vec<&Token> = input
+            .tokens
+            .iter()
+            .copied()
+            .filter(|x| !x.span().char().is_empty())
+            .collect();
+        if tokens.iter().all(|x| x.ignore_spelling()) {
+            return None;
+        }
+        let underlined = input.marker_text;
+        let mut replacements = input.speller?.multitoken_suggestions(tagger, underlined);
+        if replacements.is_empty() {
+            return None;
+        }
+        let is_all_upper = underlined.chars().all(|c| !(c.is_alphabetic() && c.is_lowercase()));
+        if underlined.chars().count() > 4 && is_all_upper {
+            let mut upper: Vec<String> = Vec::new();
+            for replacement in replacements {
+                let x = replacement.to_uppercase();
+                if !upper.contains(&x) && x != underlined {
+                    upper.push(x);
+                }
+            }
+            replacements = upper;
+        } else {
+            // capitalize at the sentence start, after punctuation marks
+            let sentence: Vec<&Token> = input.sentence.iter().collect();
+            let mut words_start = 1;
+            while words_start < sentence.len()
+                && !sentence[words_start]
+                    .word()
+                    .text()
+                    .as_str()
+                    .chars()
+                    .any(char::is_alphanumeric)
+            {
+                words_start += 1;
+            }
+            let first = tokens.first()?;
+            let position = sentence.iter().position(|x| std::ptr::eq(*x, *first));
+            if position == Some(words_start) {
+                let mut capitalized: Vec<String> = Vec::new();
+                for replacement in replacements {
+                    let x = if replacement == replacement.to_lowercase() {
+                        utils::apply_to_first(&replacement, |c| c.to_uppercase().collect())
+                    } else {
+                        replacement
+                    };
+                    if !capitalized.contains(&x) && x != underlined {
+                        capitalized.push(x);
+                    }
+                }
+                replacements = capitalized;
+            }
+        }
+        if replacements.is_empty() {
+            None
+        } else {
+            Some(replacements)
+        }
+    }
+}
+
 /// A filter of a rule. New variants go at the end to keep existing binaries valid.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(crate) enum MatchFilter {
@@ -605,6 +677,7 @@ pub(crate) enum MatchFilter {
     PostponedAdjectiveConcordance(PostponedAdjectiveConcordance),
     SuppressMisspelledSuggestions(SuppressMisspelledSuggestions),
     FindSuggestions(FindSuggestions),
+    MultitokenSpeller(MultitokenSpeller),
 }
 
 impl MatchFilter {
@@ -631,6 +704,7 @@ impl MatchFilter {
                 filter.apply(input, replacements, tagger)
             }
             MatchFilter::FindSuggestions(filter) => filter.apply(input, replacements, tagger),
+            MatchFilter::MultitokenSpeller(filter) => filter.apply(input, tagger),
         }
     }
 }

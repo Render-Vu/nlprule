@@ -635,14 +635,18 @@ impl Rule {
     /// Grammar rules always have at least one example associated with them.
     /// This method checks whether the correct action is taken in the examples.
     pub fn test(&self, tokenizer: &Tokenizer) -> bool {
+        self.test_with(tokenizer, &Speller::new())
+    }
+
+    /// As [Rule::test], with the given spell checker for the filters which use one (with the lists of
+    /// LanguageTool, e.g. the multitoken list for `MultitokenSpellerFilter`).
+    pub fn test_with(&self, tokenizer: &Tokenizer, speller: &Speller) -> bool {
         let mut passes = Vec::new();
 
         // make sure relative position is handled correctly
         // shifting the entire sentence must be a no-op as far as the matcher is concerned
         // if the suggestions are shifted back
         let shift_delta = Position { byte: 1, char: 1 };
-        // the filters which use the spell checker see the words of the tagger dictionary
-        let speller = Speller::new();
 
         for test in self.examples.iter() {
             // by convention examples are always considered as one sentence even if the sentencizer would split
@@ -657,7 +661,7 @@ impl Rule {
 
             info!("Sentence: {:#?}", sentence);
             let suggestions: Vec<_> = self
-                .apply_with(&MatchSentence::new(&sentence), Some(&speller))
+                .apply_with(&MatchSentence::new(&sentence), Some(speller))
                 .map(|s| s.lshift(shift_delta))
                 .collect();
 

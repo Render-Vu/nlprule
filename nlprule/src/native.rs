@@ -226,6 +226,7 @@ impl NativeRules {
             .filter(|(i, token)| {
                 // single letters which are not words are initials, abbreviations or variables
                 text(token).chars().nth(1).is_some()
+                    && !token.ignore_spelling()
                     && !is_abbreviation(tokens, *i)
                     && !is_in_code_like_chunk(sentence, token)
                     && speller.is_misspelled(tagger, text(token))

@@ -14,7 +14,7 @@ use crate::rule::engine::composition::*;
 use crate::rule::engine::*;
 use crate::rule::grammar::*;
 use crate::rule::match_filter::{
-    AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, FindSuggestions, MatchFilter, WordFrom,
+    AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, FindSuggestions, MatchFilter, MultitokenSpeller, WordFrom,
     PostponedAdjectiveConcordance, SuppressMisspelledSuggestions, TokenRef,
 };
 use crate::rule::{id::Index, DisambiguationRule, Rule, SpellingCheck, Unification};
@@ -1064,6 +1064,8 @@ fn parse_filter(filter: &structure::Filter, info: &BuildInfo) -> Result<MatchFil
                     .map_or(false, |x| x.eq_ignore_ascii_case("true")),
             }))
         }
+        // the Java filter of 6.8 does not read its arguments
+        "MultitokenSpellerFilter" => Ok(MatchFilter::MultitokenSpeller(MultitokenSpeller)),
         "SpanishSuppressMisspelledSuggestionsFilter" => {
             if args.contains_key("SuppressPostag") {
                 return Err(Error::Unimplemented(
@@ -1232,7 +1234,7 @@ impl DisambiguationRule {
                     })
                     .collect(),
             )),
-            Some("ignore_spelling") => Ok(Disambiguation::Nop), // ignore_spelling can be ignored since we dont check spelling
+            Some("ignore_spelling") => Ok(Disambiguation::IgnoreSpelling),
             Some("immunize") => Ok(Disambiguation::Nop), // immunize can probably not be ignored
             Some("filterall") => {
                 let mut disambig = Vec::new();

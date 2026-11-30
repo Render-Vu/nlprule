@@ -18,6 +18,7 @@
 use crate::{complete::Frequencies, tokenizer::tag::Tagger};
 use fst::raw::{Node, Output};
 
+mod multitoken;
 mod oflazer;
 use std::{
     collections::{HashMap, HashSet},
@@ -202,6 +203,7 @@ pub struct Speller {
     ignored: HashSet<String>,
     personal: PersonalDictionary,
     frequencies: Option<Arc<Frequencies>>,
+    multitoken: Option<Arc<multitoken::Multitoken>>,
 }
 
 impl std::fmt::Debug for Speller {
@@ -212,6 +214,7 @@ impl std::fmt::Debug for Speller {
             .field("ignored", &self.ignored.len())
             .field("personal", &self.personal.len())
             .field("frequencies", &self.frequencies.as_ref().map(|f| f.len()))
+            .field("multitoken", &self.multitoken.as_ref().map(|m| m.len()))
             .finish()
     }
 }
@@ -246,6 +249,21 @@ impl Speller {
     pub fn with_personal(mut self, dictionary: PersonalDictionary) -> Self {
         self.personal = dictionary;
         self
+    }
+
+    /// Adds the list of the multitoken speller (`es_multitoken.txt`, see `build/multitoken_list.py`): expressions of
+    /// several tokens for [Speller::multitoken_suggestions].
+    pub fn with_multitoken<R: BufRead>(mut self, reader: R) -> io::Result<Self> {
+        self.multitoken = Some(Arc::new(multitoken::Multitoken::from_reader(reader)?));
+        Ok(self)
+    }
+
+    /// Suggestions for a misspelled expression of several tokens (usually a proper noun: "Nueva Yorck" -> "Nueva
+    /// York"), as `SpanishMultitokenSpeller` of LanguageTool (`MultitokenSpellerFilter`). Empty without the list.
+    pub fn multitoken_suggestions(&self, tagger: &Tagger, text: &str) -> Vec<String> {
+        self.multitoken
+            .as_ref()
+            .map_or_else(Vec::new, |m| m.suggestions(self, tagger, text))
     }
 
     /// Uses the given frequencies to rank suggestions.

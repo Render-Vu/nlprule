@@ -221,3 +221,19 @@ fn similar_words_as_morfologik() {
     // "irá" (class L) before "IRA"
     assert_eq!(&speller.similar_words(tagger, "ira")[..3], &["irá", "IRA", "era"]);
 }
+
+#[test]
+fn multitoken_suggestions_as_languagetool() {
+    // `SpanishMultitokenSpeller` of LanguageTool 6.8 (`MultitokenSpellerFilter`), with es_multitoken.txt
+    let speller = Speller::new()
+        .with_multitoken(BufReader::new(File::open("../storage/es_multitoken.txt").unwrap()))
+        .unwrap();
+    let tagger = TOKENIZER.tagger();
+    assert_eq!(speller.multitoken_suggestions(tagger, "Nueva Yorck"), vec!["Nueva York"]);
+    assert_eq!(speller.multitoken_suggestions(tagger, "nueva york"), vec!["Nueva York"]);
+    assert_eq!(speller.multitoken_suggestions(tagger, "San Fransisco"), vec!["San Francisco"]);
+    // two words of the dictionary
+    assert!(speller.multitoken_suggestions(tagger, "hola mundo").is_empty());
+    // a digit makes "pixel8" misspelled (as morfologik): not two words with a letter moved
+    assert_eq!(speller.multitoken_suggestions(tagger, "pixel 8a"), vec!["Pixel 8a"]);
+}

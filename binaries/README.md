@@ -34,16 +34,16 @@ RUST_LOG=warn ./target/release/compile --build-dir data/es \
 
 With a standalone LanguageTool (and Java) instead, pass its directory as `--lt_dir`. The first
 compilation takes about 15 minutes, almost all of it building `data/es/regex_cache.bin`; later ones
-take about a minute. Results: 706 disambiguation rules (all pass their examples), 1563 grammar rules
-(1535 pass all their examples). The rules file keeps the filters of the rules (`<filter>`) in a
+take about a minute. Results: 706 disambiguation rules (all pass their examples), 1580 grammar rules
+(1551 pass all their examples, with the speller lists next to the rules binary). The rules file keeps the filters of the rules (`<filter>`) in a
 section after the rules, and the tables they share (`confusion_pairs.txt` of LanguageTool, copied to the
 build directory by `make_build_dir.py`) in another one after it, and the `suppress_misspelled` suggestions in a
 third one; older code ignores them. sha256 of the
 uncompressed files:
 
 ```
-37dfdb06bbb2768ca4988430755383ded277f8a52bf64aa51f94da98bc292853  es_tokenizer.bin
-5bd54cbee27896b06e6c3fd69e3a3c0a6a4f5259e6845a75cbab142168dc8a20  es_rules.bin
+f7f5abdc98f4f21468badade9309d6b2202eb62f777526caa19b8ab74ae32609  es_tokenizer.bin
+85282351a8f984f707b3b900a653e4d4f5379154b6ff283991b9d73a6f25c0c9  es_rules.bin
 ```
 
 `es/es_replace.txt` is LanguageTool's list of simple replacements for Spanish
@@ -56,7 +56,10 @@ Spanish speller (`org/languagetool/resource/es/hunspell/`, LanguageTool 6.8, LGP
 `nlprule::spell`. `es/es_freq.txt.gz` has the frequency classes of the forms of the `spanish-pos-dict` 2.5
 dictionary (LGPLv2.1, as the binaries), as `form 2^class` lines (lowercase) for the forms above the lowest class,
 and `=Form 2^class` lines for the 1681 forms whose class as written is another (`=Das 1`, for the similar words of
-`FindSuggestionsFilter`), made with `build/dict_frequencies.py` (see its docstring). `scripts/download_es.sh` installs all of them.
+`FindSuggestionsFilter`), made with `build/dict_frequencies.py` (see its docstring). `es/es_multitoken.txt.gz` is the list
+of LanguageTool's multitoken speller (`es/multiwords.txt`, `spelling_global.txt` of `languagetool-core.jar` and
+`es/hyphenated_words.txt`, LanguageTool 6.8, LGPLv2.1) for `MultitokenSpellerFilter`, made with
+`build/multitoken_list.py`. `scripts/download_es.sh` installs all of them.
 
 `es/es_thesaurus.txt.gz` is the Spanish thesaurus of LibreOffice, OpenThesaurus-es by Marcelo Garrone
 (snapshot of 2012-01-11, LGPLv2.1), used by `nlprule::thesaurus` for the `/synonyms` endpoint of

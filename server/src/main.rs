@@ -83,6 +83,7 @@ fn load_native(
         ("accepted", "spelling"),
         ("prohibited", "prohibit"),
         ("ignored", "ignore"),
+        ("multitoken", "multitoken"),
     ] {
         let path = Path::new(rules_path).with_file_name(format!("{}_{}.txt", language, name));
         if let Ok(file) = File::open(&path) {
@@ -90,6 +91,7 @@ fn load_native(
             speller = match kind {
                 "accepted" => speller.with_accepted(reader),
                 "prohibited" => speller.with_prohibited(reader),
+                "multitoken" => speller.with_multitoken(reader),
                 _ => speller.with_ignored(reader),
             }
             .unwrap_or_else(|e| panic!("can read {}: {}", path.display(), e));

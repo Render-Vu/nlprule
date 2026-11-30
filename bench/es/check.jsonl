@@ -91,3 +91,5 @@
 {"id": "sugerencias-1", "cat": "ortografía", "text": "Habías de ahorar lo que pudieras.", "errors": [{"span": "ahorar", "fix": "ahorrar"}]}
 {"id": "sugerencias-2", "cat": "verbos", "text": "Le daos esto a tu hermano.", "errors": [{"span": "daos", "fix": "das"}]}
 {"id": "ok-26", "cat": "correcta", "text": "Cuenta con hablantes en todo el mundo.", "errors": []}
+{"id": "nombres-propios-1", "cat": "ortografía", "text": "Me encanta la música de britney speers.", "errors": [{"span": "britney speers", "fix": "Britney Spears"}]}
+{"id": "nombres-propios-2", "cat": "ortografía", "text": "Leí un libro de Garcìa Mrquez.", "errors": [{"span": "Garcìa Mrquez", "fix": "García Márquez"}]}
