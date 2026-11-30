@@ -59,6 +59,9 @@ pub enum Disambiguation {
     Nop,
     /// `ignore_spelling`: the spell checker skips the tokens. New variants go at the end.
     IgnoreSpelling,
+    /// `filter` with a `postag` (without `<match>`): as `DisambiguationPatternRuleReplacer`, only if a reading of the
+    /// first marked token matches the tag; then the readings which do not are removed.
+    FilterPos(PosFilter),
 }
 
 impl Disambiguation {
@@ -210,6 +213,15 @@ impl Disambiguation {
                 }
             }
             Disambiguation::Nop => {}
+            Disambiguation::FilterPos(filter) => {
+                if let Some(group) = groups.into_iter().next() {
+                    for token in group {
+                        if token.word().tags().iter().any(|x| filter.is_word_data_match(x)) {
+                            filter.keep(token.word_mut());
+                        }
+                    }
+                }
+            }
             Disambiguation::IgnoreSpelling => {
                 for group in groups {
                     for token in group {

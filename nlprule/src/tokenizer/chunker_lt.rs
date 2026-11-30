@@ -416,15 +416,13 @@ pub fn apply<'t>(chunkers: &[Chunker], sentence: &mut IncompleteSentence<'t>) {
     for (i, token) in sentence.iter_mut().enumerate() {
         let to_data = |m: &Marker| WordData::new(tagger.id_word(m.lemma.clone().into()), tagger.id_tag(leak_tag(&m.tag)));
         if let Some(m) = &r.replaced[i] {
-            let mut data = to_data(m);
-            data.freeze();
+            let data = to_data(m);
             token.word_mut().clear();
             token.word_mut().push(data);
         }
         // TODO: markers without their pair stay as readings `<TAG>` in LanguageTool; the tag store has no such tags
         for m in r.markers[i].iter().filter(|x| !x.tag.starts_with('<')) {
-            let mut data = to_data(m);
-            data.freeze();
+            let data = to_data(m);
             token.word_mut().push(data);
         }
     }

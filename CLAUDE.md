@@ -198,10 +198,16 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
   siguiente (`SynthesizerPart::MatchSkipped`, `grammar.rs::skipped_text`).
 - El corrector (`MORFOLOGIK_RULE_ES`) no marca un token con alguna etiqueta real (también de la desambiguación o de
   `additionalTags`), salvo los de `prohibit.txt`: `setIgnoreTaggedWords` de LanguageTool (D-40, `NativeRules::is_tagged`).
+- `<disambig action="filter" postag="…">` (sin `<match>`) solo actúa si una lectura del token ya tiene la etiqueta
+  (`Disambiguation::FilterPos`, D-43); el fork quitaba todas las lecturas aunque no quedara ninguna. `filter` con
+  `<match>` y `filterall` crean una lectura nueva en Java y siguen como `Disambiguation::Filter`.
+- Los volcados del scratchpad (`memcount`: `tagsdump`, `toks`, `sim`, `multi`) dependen de `nlprule` por ruta y **no se
+  recompilan solos**: tras cambiar el formato del binario, un volcado viejo lo lee sin error pero ignora las secciones
+  nuevas (así salió la conclusión falsa de D-41 sobre congelar). Recompilarlos antes de cada medición.
 - Multipalabras como `MultiWordChunker` de LanguageTool (D-41, `tokenizer/chunker_lt.rs`): `"multiword_chunkers"` en
   `configs/es/tokenizer.json` (JSON crudo; las listas van en `TokenizerChunkers`, sección tras `TokenizerExtra`) sustituye
-  al `MultiwordTagger`; con `remove_previous_tags`, los tokens de la multipalabra se quedan solo con su lectura. Las
-  lecturas van **congeladas**: sin eso la desambiguación del fork las quita (LanguageTool no; TODO: por qué). Mapas FST y
+  al `MultiwordTagger`; con `remove_previous_tags`, los tokens de la multipalabra se quedan solo con su lectura (sin
+  congelar, como LanguageTool; D-43). Mapas FST y
   buffers planos: con `HashMap` (~100 000 claves) el RSS subía 30 MiB por fragmentación. Dos listas, en el orden de
   `SpanishHybridDisambiguator`: `spelling_global.txt` (nombres propios, `NPCN000`, D-42; `make_build_dir.py` la copia de
   `languagetool-core.jar`) y `tags/multiwords.txt`.

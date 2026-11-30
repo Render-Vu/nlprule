@@ -1345,14 +1345,12 @@ impl DisambiguationRule {
             }
             Some("filter") => {
                 if let Some(postag) = data.disambig.postag.as_ref() {
-                    Ok(Disambiguation::Filter(
-                        vec![Some(either::Right(parse_pos_filter(
-                            postag,
-                            Some("yes"),
-                            info,
-                        )))],
-                        info.tagger().lang_options().retain_last,
-                    ))
+                    // LanguageTool: nothing changes if no reading matches the tag
+                    Ok(Disambiguation::FilterPos(parse_pos_filter(
+                        postag,
+                        Some("yes"),
+                        info,
+                    )))
                 } else {
                     Ok(Disambiguation::Filter(
                         word_datas.into_iter().map(Some).collect(),
