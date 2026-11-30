@@ -1,11 +1,11 @@
 {
- "date": "2026-11-29",
+ "date": "2026-11-30",
  "languagetool_version": "6.8",
  "summary": {
   "fork": {
-   "errors": 70,
-   "detected": 62,
-   "corrected": 59,
+   "errors": 74,
+   "detected": 66,
+   "corrected": 63,
    "correct_sentences": 26,
    "false_positive_sentences": 0,
    "extra_matches": 0,
@@ -63,8 +63,8 @@
      1
     ],
     "puntuación": [
-     1,
-     1
+     2,
+     2
     ],
     "mayúsculas": [
      1,
@@ -79,19 +79,23 @@
      1
     ],
     "verbos": [
-     3,
-     4
+     4,
+     5
     ],
     "ortografía": [
-     7,
-     8
+     8,
+     9
+    ],
+    "fechas": [
+     1,
+     1
     ]
    }
   },
   "languagetool": {
-   "errors": 70,
-   "detected": 62,
-   "corrected": 59,
+   "errors": 74,
+   "detected": 66,
+   "corrected": 63,
    "correct_sentences": 26,
    "false_positive_sentences": 0,
    "extra_matches": 0,
@@ -149,8 +153,8 @@
      1
     ],
     "puntuación": [
-     1,
-     1
+     2,
+     2
     ],
     "mayúsculas": [
      1,
@@ -165,19 +169,23 @@
      1
     ],
     "verbos": [
-     3,
-     4
+     4,
+     5
     ],
     "ortografía": [
-     7,
-     8
+     8,
+     9
+    ],
+    "fechas": [
+     1,
+     1
     ]
    }
   }
  },
  "coverage": {
-  "fork_and_lt": 62,
-  "lt": 62
+  "fork_and_lt": 66,
+  "lt": 66
  },
  "missed": [],
  "checks": {
@@ -195,7 +203,7 @@
      }
     ],
     "extra": [],
-    "ms": 14.1
+    "ms": 4.7
    },
    "languagetool": {
     "errors": [
@@ -210,7 +218,7 @@
      }
     ],
     "extra": [],
-    "ms": 16.1
+    "ms": 23.1
    }
   },
   "dequeismo-1": {
@@ -227,7 +235,7 @@
      }
     ],
     "extra": [],
-    "ms": 5.5
+    "ms": 3.7
    },
    "languagetool": {
     "errors": [
@@ -242,7 +250,7 @@
      }
     ],
     "extra": [],
-    "ms": 14.2
+    "ms": 19.7
    }
   },
   "concordancia-1": {
@@ -259,7 +267,7 @@
      }
     ],
     "extra": [],
-    "ms": 6.4
+    "ms": 8.6
    },
    "languagetool": {
     "errors": [
@@ -274,7 +282,7 @@
      }
     ],
     "extra": [],
-    "ms": 29.6
+    "ms": 33.8
    }
   },
   "sino-1": {
@@ -291,7 +299,7 @@
      }
     ],
     "extra": [],
-    "ms": 5.7
+    "ms": 6.4
    },
    "languagetool": {
     "errors": [
@@ -306,7 +314,7 @@
      }
     ],
     "extra": [],
-    "ms": 14.3
+    "ms": 21.2
    }
   },
   "tilde-esta-1": {
@@ -323,7 +331,7 @@
      }
     ],
     "extra": [],
-    "ms": 9.6
+    "ms": 4.2
    },
    "languagetool": {
     "errors": [
@@ -338,7 +346,7 @@
      }
     ],
     "extra": [],
-    "ms": 12.9
+    "ms": 35.1
    }
   },
   "apertura-1": {
@@ -364,7 +372,7 @@
      }
     ],
     "extra": [],
-    "ms": 46.2
+    "ms": 7.3
    },
    "languagetool": {
     "errors": [
@@ -388,7 +396,7 @@
      }
     ],
     "extra": [],
-    "ms": 20.6
+    "ms": 28.0
    }
   },
   "haber-impersonal-2": {
@@ -405,7 +413,7 @@
      }
     ],
     "extra": [],
-    "ms": 4.6
+    "ms": 6.1
    },
    "languagetool": {
     "errors": [
@@ -420,7 +428,7 @@
      }
     ],
     "extra": [],
-    "ms": 14.4
+    "ms": 18.9
    }
   },
   "haber-impersonal-3": {
@@ -437,7 +445,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.0
+    "ms": 9.7
    },
    "languagetool": {
     "errors": [
@@ -452,7 +460,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.5
+    "ms": 24.4
    }
   },
   "haber-impersonal-4": {
@@ -469,7 +477,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.7
+    "ms": 10.6
    },
    "languagetool": {
     "errors": [
@@ -484,7 +492,7 @@
      }
     ],
     "extra": [],
-    "ms": 13.3
+    "ms": 21.7
    }
   },
   "dequeismo-2": {
@@ -501,7 +509,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.2
+    "ms": 4.2
    },
    "languagetool": {
     "errors": [
@@ -516,7 +524,7 @@
      }
     ],
     "extra": [],
-    "ms": 18.4
+    "ms": 31.9
    }
   },
   "dequeismo-3": {
@@ -533,7 +541,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.6
+    "ms": 3.6
    },
    "languagetool": {
     "errors": [
@@ -548,7 +556,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.4
+    "ms": 16.8
    }
   },
   "queismo-1": {
@@ -565,7 +573,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.5
+    "ms": 6.2
    },
    "languagetool": {
     "errors": [
@@ -580,7 +588,7 @@
      }
     ],
     "extra": [],
-    "ms": 16.6
+    "ms": 24.6
    }
   },
   "queismo-2": {
@@ -597,7 +605,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.8
+    "ms": 7.4
    },
    "languagetool": {
     "errors": [
@@ -612,7 +620,7 @@
      }
     ],
     "extra": [],
-    "ms": 14.0
+    "ms": 22.7
    }
   },
   "concordancia-2": {
@@ -629,7 +637,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.7
+    "ms": 4.1
    },
    "languagetool": {
     "errors": [
@@ -644,7 +652,7 @@
      }
     ],
     "extra": [],
-    "ms": 13.4
+    "ms": 28.7
    }
   },
   "concordancia-3": {
@@ -661,7 +669,7 @@
      }
     ],
     "extra": [],
-    "ms": 7.5
+    "ms": 7.8
    },
    "languagetool": {
     "errors": [
@@ -676,7 +684,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.2
+    "ms": 19.5
    }
   },
   "concordancia-4": {
@@ -693,7 +701,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.8
+    "ms": 3.8
    },
    "languagetool": {
     "errors": [
@@ -708,7 +716,7 @@
      }
     ],
     "extra": [],
-    "ms": 16.6
+    "ms": 26.1
    }
   },
   "concordancia-5": {
@@ -723,7 +731,7 @@
      }
     ],
     "extra": [],
-    "ms": 7.0
+    "ms": 7.7
    },
    "languagetool": {
     "errors": [
@@ -736,7 +744,7 @@
      }
     ],
     "extra": [],
-    "ms": 12.4
+    "ms": 20.6
    }
   },
   "concordancia-6": {
@@ -753,7 +761,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.2
+    "ms": 4.7
    },
    "languagetool": {
     "errors": [
@@ -768,7 +776,7 @@
      }
     ],
     "extra": [],
-    "ms": 15.0
+    "ms": 31.9
    }
   },
   "concordancia-pospuesto-1": {
@@ -785,7 +793,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.4
+    "ms": 4.1
    },
    "languagetool": {
     "errors": [
@@ -800,7 +808,7 @@
      }
     ],
     "extra": [],
-    "ms": 12.2
+    "ms": 20.4
    }
   },
   "concordancia-pospuesto-2": {
@@ -817,7 +825,7 @@
      }
     ],
     "extra": [],
-    "ms": 4.2
+    "ms": 7.1
    },
    "languagetool": {
     "errors": [
@@ -832,7 +840,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.6
+    "ms": 25.1
    }
   },
   "concordancia-pospuesto-3": {
@@ -849,7 +857,7 @@
      }
     ],
     "extra": [],
-    "ms": 4.3
+    "ms": 8.3
    },
    "languagetool": {
     "errors": [
@@ -864,7 +872,7 @@
      }
     ],
     "extra": [],
-    "ms": 13.7
+    "ms": 24.1
    }
   },
   "sino-2": {
@@ -881,7 +889,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.3
+    "ms": 8.2
    },
    "languagetool": {
     "errors": [
@@ -896,7 +904,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.7
+    "ms": 22.1
    }
   },
   "tilde-el-1": {
@@ -913,7 +921,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.5
+    "ms": 6.6
    },
    "languagetool": {
     "errors": [
@@ -928,7 +936,7 @@
      }
     ],
     "extra": [],
-    "ms": 12.5
+    "ms": 26.0
    }
   },
   "tilde-tu-1": {
@@ -945,7 +953,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.7
+    "ms": 6.5
    },
    "languagetool": {
     "errors": [
@@ -960,7 +968,7 @@
      }
     ],
     "extra": [],
-    "ms": 14.7
+    "ms": 23.6
    }
   },
   "tilde-mas-1": {
@@ -977,7 +985,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.1
+    "ms": 7.8
    },
    "languagetool": {
     "errors": [
@@ -992,7 +1000,7 @@
      }
     ],
     "extra": [],
-    "ms": 10.7
+    "ms": 21.8
    }
   },
   "tilde-si-1": {
@@ -1009,7 +1017,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.4
+    "ms": 6.2
    },
    "languagetool": {
     "errors": [
@@ -1024,7 +1032,7 @@
      }
     ],
     "extra": [],
-    "ms": 14.0
+    "ms": 21.4
    }
   },
   "tilde-se-1": {
@@ -1039,7 +1047,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.2
+    "ms": 5.1
    },
    "languagetool": {
     "errors": [
@@ -1052,7 +1060,7 @@
      }
     ],
     "extra": [],
-    "ms": 12.0
+    "ms": 21.1
    }
   },
   "tilde-mi-1": {
@@ -1069,7 +1077,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.9
+    "ms": 7.4
    },
    "languagetool": {
     "errors": [
@@ -1084,7 +1092,7 @@
      }
     ],
     "extra": [],
-    "ms": 12.4
+    "ms": 25.3
    }
   },
   "tilde-aun-1": {
@@ -1101,7 +1109,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.9
+    "ms": 6.4
    },
    "languagetool": {
     "errors": [
@@ -1116,7 +1124,7 @@
      }
     ],
     "extra": [],
-    "ms": 10.9
+    "ms": 25.0
    }
   },
   "confusion-1": {
@@ -1133,7 +1141,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.9
+    "ms": 5.3
    },
    "languagetool": {
     "errors": [
@@ -1148,7 +1156,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.1
+    "ms": 22.1
    }
   },
   "confusion-2": {
@@ -1165,7 +1173,7 @@
      }
     ],
     "extra": [],
-    "ms": 4.4
+    "ms": 7.8
    },
    "languagetool": {
     "errors": [
@@ -1180,7 +1188,7 @@
      }
     ],
     "extra": [],
-    "ms": 13.6
+    "ms": 22.9
    }
   },
   "confusion-3": {
@@ -1197,7 +1205,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.5
+    "ms": 5.3
    },
    "languagetool": {
     "errors": [
@@ -1212,7 +1220,7 @@
      }
     ],
     "extra": [],
-    "ms": 13.2
+    "ms": 21.5
    }
   },
   "confusion-4": {
@@ -1229,7 +1237,7 @@
      }
     ],
     "extra": [],
-    "ms": 4.4
+    "ms": 4.3
    },
    "languagetool": {
     "errors": [
@@ -1244,7 +1252,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.0
+    "ms": 21.0
    }
   },
   "confusion-5": {
@@ -1261,7 +1269,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.2
+    "ms": 5.7
    },
    "languagetool": {
     "errors": [
@@ -1276,7 +1284,7 @@
      }
     ],
     "extra": [],
-    "ms": 15.5
+    "ms": 22.9
    }
   },
   "tilde-que-1": {
@@ -1293,7 +1301,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.5
+    "ms": 4.3
    },
    "languagetool": {
     "errors": [
@@ -1308,7 +1316,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.0
+    "ms": 19.3
    }
   },
   "tilde-como-1": {
@@ -1325,7 +1333,7 @@
      }
     ],
     "extra": [],
-    "ms": 4.3
+    "ms": 4.5
    },
    "languagetool": {
     "errors": [
@@ -1340,7 +1348,7 @@
      }
     ],
     "extra": [],
-    "ms": 18.1
+    "ms": 26.2
    }
   },
   "tilde-donde-1": {
@@ -1357,7 +1365,7 @@
      }
     ],
     "extra": [],
-    "ms": 4.6
+    "ms": 8.7
    },
    "languagetool": {
     "errors": [
@@ -1372,7 +1380,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.1
+    "ms": 17.9
    }
   },
   "porque-1": {
@@ -1389,7 +1397,7 @@
      }
     ],
     "extra": [],
-    "ms": 4.1
+    "ms": 6.3
    },
    "languagetool": {
     "errors": [
@@ -1404,7 +1412,7 @@
      }
     ],
     "extra": [],
-    "ms": 10.6
+    "ms": 17.2
    }
   },
   "porque-2": {
@@ -1421,7 +1429,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.8
+    "ms": 11.1
    },
    "languagetool": {
     "errors": [
@@ -1436,7 +1444,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.0
+    "ms": 18.5
    }
   },
   "haber-aver-1": {
@@ -1453,7 +1461,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.6
+    "ms": 4.3
    },
    "languagetool": {
     "errors": [
@@ -1468,7 +1476,7 @@
      }
     ],
     "extra": [],
-    "ms": 12.0
+    "ms": 24.8
    }
   },
   "haber-aver-2": {
@@ -1485,7 +1493,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.3
+    "ms": 3.6
    },
    "languagetool": {
     "errors": [
@@ -1500,7 +1508,7 @@
      }
     ],
     "extra": [],
-    "ms": 12.1
+    "ms": 22.3
    }
   },
   "hay-ahi-1": {
@@ -1515,7 +1523,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.0
+    "ms": 6.4
    },
    "languagetool": {
     "errors": [
@@ -1528,7 +1536,7 @@
      }
     ],
     "extra": [],
-    "ms": 17.2
+    "ms": 23.4
    }
   },
   "echo-hecho-1": {
@@ -1545,7 +1553,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.5
+    "ms": 3.9
    },
    "languagetool": {
     "errors": [
@@ -1560,7 +1568,7 @@
      }
     ],
     "extra": [],
-    "ms": 10.5
+    "ms": 20.6
    }
   },
   "vaya-valla-1": {
@@ -1577,7 +1585,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.6
+    "ms": 5.9
    },
    "languagetool": {
     "errors": [
@@ -1592,7 +1600,7 @@
      }
     ],
     "extra": [],
-    "ms": 22.4
+    "ms": 32.1
    }
   },
   "tuvo-tubo-1": {
@@ -1607,7 +1615,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.4
+    "ms": 6.7
    },
    "languagetool": {
     "errors": [
@@ -1620,7 +1628,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.6
+    "ms": 20.2
    }
   },
   "vulgarismo-1": {
@@ -1637,7 +1645,7 @@
      }
     ],
     "extra": [],
-    "ms": 6.0
+    "ms": 10.5
    },
    "languagetool": {
     "errors": [
@@ -1652,7 +1660,7 @@
      }
     ],
     "extra": [],
-    "ms": 22.6
+    "ms": 35.0
    }
   },
   "vulgarismo-2": {
@@ -1669,7 +1677,7 @@
      }
     ],
     "extra": [],
-    "ms": 7.0
+    "ms": 8.5
    },
    "languagetool": {
     "errors": [
@@ -1684,7 +1692,7 @@
      }
     ],
     "extra": [],
-    "ms": 16.2
+    "ms": 24.5
    }
   },
   "vulgarismo-3": {
@@ -1701,7 +1709,7 @@
      }
     ],
     "extra": [],
-    "ms": 7.1
+    "ms": 10.5
    },
    "languagetool": {
     "errors": [
@@ -1716,7 +1724,7 @@
      }
     ],
     "extra": [],
-    "ms": 19.3
+    "ms": 35.8
    }
   },
   "vulgarismo-4": {
@@ -1731,7 +1739,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.9
+    "ms": 8.1
    },
    "languagetool": {
     "errors": [
@@ -1744,7 +1752,7 @@
      }
     ],
     "extra": [],
-    "ms": 10.5
+    "ms": 19.7
    }
   },
   "apertura-2": {
@@ -1761,7 +1769,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.0
+    "ms": 5.6
    },
    "languagetool": {
     "errors": [
@@ -1776,7 +1784,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.2
+    "ms": 20.7
    }
   },
   "repeticion-1": {
@@ -1793,7 +1801,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.3
+    "ms": 6.2
    },
    "languagetool": {
     "errors": [
@@ -1808,7 +1816,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.0
+    "ms": 21.3
    }
   },
   "puntuacion-1": {
@@ -1825,7 +1833,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.1
+    "ms": 7.2
    },
    "languagetool": {
     "errors": [
@@ -1840,7 +1848,7 @@
      }
     ],
     "extra": [],
-    "ms": 10.5
+    "ms": 23.1
    }
   },
   "mayuscula-1": {
@@ -1857,7 +1865,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.0
+    "ms": 4.0
    },
    "languagetool": {
     "errors": [
@@ -1872,7 +1880,7 @@
      }
     ],
     "extra": [],
-    "ms": 13.1
+    "ms": 17.4
    }
   },
   "preposicion-1": {
@@ -1889,7 +1897,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.8
+    "ms": 7.3
    },
    "languagetool": {
     "errors": [
@@ -1904,7 +1912,7 @@
      }
     ],
     "extra": [],
-    "ms": 16.2
+    "ms": 18.4
    }
   },
   "preposicion-2": {
@@ -1921,7 +1929,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.1
+    "ms": 5.9
    },
    "languagetool": {
     "errors": [
@@ -1936,7 +1944,7 @@
      }
     ],
     "extra": [],
-    "ms": 9.9
+    "ms": 23.8
    }
   },
   "preposicion-3": {
@@ -1953,7 +1961,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.3
+    "ms": 4.2
    },
    "languagetool": {
     "errors": [
@@ -1968,7 +1976,7 @@
      }
     ],
     "extra": [],
-    "ms": 13.6
+    "ms": 24.8
    }
   },
   "pronombres-1": {
@@ -1983,7 +1991,7 @@
      }
     ],
     "extra": [],
-    "ms": 9.4
+    "ms": 9.5
    },
    "languagetool": {
     "errors": [
@@ -1996,7 +2004,7 @@
      }
     ],
     "extra": [],
-    "ms": 13.4
+    "ms": 24.2
    }
   },
   "verbos-1": {
@@ -2011,7 +2019,7 @@
      }
     ],
     "extra": [],
-    "ms": 2.7
+    "ms": 5.5
    },
    "languagetool": {
     "errors": [
@@ -2024,7 +2032,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.2
+    "ms": 19.1
    }
   },
   "verbos-2": {
@@ -2041,7 +2049,7 @@
      }
     ],
     "extra": [],
-    "ms": 8.0
+    "ms": 10.3
    },
    "languagetool": {
     "errors": [
@@ -2056,7 +2064,7 @@
      }
     ],
     "extra": [],
-    "ms": 17.2
+    "ms": 31.7
    }
   },
   "verbos-3": {
@@ -2073,7 +2081,7 @@
      }
     ],
     "extra": [],
-    "ms": 8.6
+    "ms": 12.8
    },
    "languagetool": {
     "errors": [
@@ -2088,7 +2096,7 @@
      }
     ],
     "extra": [],
-    "ms": 19.9
+    "ms": 33.1
    }
   },
   "ortografia-1": {
@@ -2103,7 +2111,7 @@
      }
     ],
     "extra": [],
-    "ms": 3.7
+    "ms": 4.0
    },
    "languagetool": {
     "errors": [
@@ -2116,7 +2124,7 @@
      }
     ],
     "extra": [],
-    "ms": 10.3
+    "ms": 16.0
    }
   },
   "ortografia-2": {
@@ -2133,7 +2141,7 @@
      }
     ],
     "extra": [],
-    "ms": 7.0
+    "ms": 11.2
    },
    "languagetool": {
     "errors": [
@@ -2148,7 +2156,7 @@
      }
     ],
     "extra": [],
-    "ms": 15.7
+    "ms": 25.8
    }
   },
   "ortografia-3": {
@@ -2165,7 +2173,7 @@
      }
     ],
     "extra": [],
-    "ms": 8.4
+    "ms": 14.9
    },
    "languagetool": {
     "errors": [
@@ -2180,298 +2188,190 @@
      }
     ],
     "extra": [],
-    "ms": 17.0
+    "ms": 26.5
    }
   },
   "ok-1": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 3.3
+    "ms": 6.1
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 11.1
+    "ms": 18.3
    }
   },
   "ok-2": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 4.3
+    "ms": 8.5
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 11.3
+    "ms": 21.2
    }
   },
   "ok-3": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 3.5
+    "ms": 6.2
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 15.0
+    "ms": 23.2
    }
   },
   "ok-4": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 2.5
+    "ms": 4.5
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 9.9
+    "ms": 24.0
    }
   },
   "ok-5": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 2.5
+    "ms": 6.8
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 12.2
+    "ms": 25.5
    }
   },
   "ok-6": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 2.6
+    "ms": 7.0
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 11.8
+    "ms": 16.5
    }
   },
   "ok-7": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 3.1
+    "ms": 6.4
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 12.1
+    "ms": 17.7
    }
   },
   "ok-8": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 2.8
+    "ms": 8.7
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 17.6
+    "ms": 21.6
    }
   },
   "ok-9": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 3.0
+    "ms": 8.0
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 13.5
+    "ms": 21.5
    }
   },
   "ok-10": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 3.2
+    "ms": 7.5
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 14.9
+    "ms": 28.0
    }
   },
   "ok-11": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 4.3
+    "ms": 5.4
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 11.6
+    "ms": 18.8
    }
   },
   "ok-12": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 2.7
+    "ms": 7.2
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 11.3
+    "ms": 20.8
    }
   },
   "ok-13": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 4.7
+    "ms": 5.5
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 13.9
+    "ms": 28.2
    }
   },
   "ok-14": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 4.1
+    "ms": 4.8
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 14.2
+    "ms": 20.5
    }
   },
   "ok-15": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 3.4
+    "ms": 7.6
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 11.2
+    "ms": 18.9
    }
   },
   "ok-16": {
-   "fork": {
-    "errors": [],
-    "extra": [],
-    "ms": 3.7
-   },
-   "languagetool": {
-    "errors": [],
-    "extra": [],
-    "ms": 12.9
-   }
-  },
-  "ok-17": {
-   "fork": {
-    "errors": [],
-    "extra": [],
-    "ms": 3.9
-   },
-   "languagetool": {
-    "errors": [],
-    "extra": [],
-    "ms": 12.5
-   }
-  },
-  "ok-18": {
-   "fork": {
-    "errors": [],
-    "extra": [],
-    "ms": 2.4
-   },
-   "languagetool": {
-    "errors": [],
-    "extra": [],
-    "ms": 12.3
-   }
-  },
-  "ok-19": {
-   "fork": {
-    "errors": [],
-    "extra": [],
-    "ms": 3.1
-   },
-   "languagetool": {
-    "errors": [],
-    "extra": [],
-    "ms": 10.9
-   }
-  },
-  "ok-20": {
-   "fork": {
-    "errors": [],
-    "extra": [],
-    "ms": 2.4
-   },
-   "languagetool": {
-    "errors": [],
-    "extra": [],
-    "ms": 9.5
-   }
-  },
-  "ok-21": {
-   "fork": {
-    "errors": [],
-    "extra": [],
-    "ms": 2.7
-   },
-   "languagetool": {
-    "errors": [],
-    "extra": [],
-    "ms": 11.4
-   }
-  },
-  "ok-22": {
-   "fork": {
-    "errors": [],
-    "extra": [],
-    "ms": 3.2
-   },
-   "languagetool": {
-    "errors": [],
-    "extra": [],
-    "ms": 11.6
-   }
-  },
-  "ok-23": {
-   "fork": {
-    "errors": [],
-    "extra": [],
-    "ms": 2.8
-   },
-   "languagetool": {
-    "errors": [],
-    "extra": [],
-    "ms": 12.6
-   }
-  },
-  "ok-24": {
-   "fork": {
-    "errors": [],
-    "extra": [],
-    "ms": 3.7
-   },
-   "languagetool": {
-    "errors": [],
-    "extra": [],
-    "ms": 22.4
-   }
-  },
-  "ok-25": {
    "fork": {
     "errors": [],
     "extra": [],
@@ -2480,7 +2380,115 @@
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 15.6
+    "ms": 23.0
+   }
+  },
+  "ok-17": {
+   "fork": {
+    "errors": [],
+    "extra": [],
+    "ms": 7.8
+   },
+   "languagetool": {
+    "errors": [],
+    "extra": [],
+    "ms": 18.1
+   }
+  },
+  "ok-18": {
+   "fork": {
+    "errors": [],
+    "extra": [],
+    "ms": 8.4
+   },
+   "languagetool": {
+    "errors": [],
+    "extra": [],
+    "ms": 17.2
+   }
+  },
+  "ok-19": {
+   "fork": {
+    "errors": [],
+    "extra": [],
+    "ms": 7.4
+   },
+   "languagetool": {
+    "errors": [],
+    "extra": [],
+    "ms": 20.7
+   }
+  },
+  "ok-20": {
+   "fork": {
+    "errors": [],
+    "extra": [],
+    "ms": 6.1
+   },
+   "languagetool": {
+    "errors": [],
+    "extra": [],
+    "ms": 16.9
+   }
+  },
+  "ok-21": {
+   "fork": {
+    "errors": [],
+    "extra": [],
+    "ms": 8.6
+   },
+   "languagetool": {
+    "errors": [],
+    "extra": [],
+    "ms": 19.6
+   }
+  },
+  "ok-22": {
+   "fork": {
+    "errors": [],
+    "extra": [],
+    "ms": 6.2
+   },
+   "languagetool": {
+    "errors": [],
+    "extra": [],
+    "ms": 24.8
+   }
+  },
+  "ok-23": {
+   "fork": {
+    "errors": [],
+    "extra": [],
+    "ms": 10.3
+   },
+   "languagetool": {
+    "errors": [],
+    "extra": [],
+    "ms": 19.4
+   }
+  },
+  "ok-24": {
+   "fork": {
+    "errors": [],
+    "extra": [],
+    "ms": 10.9
+   },
+   "languagetool": {
+    "errors": [],
+    "extra": [],
+    "ms": 25.8
+   }
+  },
+  "ok-25": {
+   "fork": {
+    "errors": [],
+    "extra": [],
+    "ms": 10.9
+   },
+   "languagetool": {
+    "errors": [],
+    "extra": [],
+    "ms": 20.9
    }
   },
   "palabras-unidas-1": {
@@ -2497,7 +2505,7 @@
      }
     ],
     "extra": [],
-    "ms": 11.1
+    "ms": 14.2
    },
    "languagetool": {
     "errors": [
@@ -2512,7 +2520,7 @@
      }
     ],
     "extra": [],
-    "ms": 20.9
+    "ms": 34.9
    }
   },
   "palabras-unidas-2": {
@@ -2529,7 +2537,7 @@
      }
     ],
     "extra": [],
-    "ms": 14.1
+    "ms": 18.3
    },
    "languagetool": {
     "errors": [
@@ -2544,7 +2552,7 @@
      }
     ],
     "extra": [],
-    "ms": 53.4
+    "ms": 68.3
    }
   },
   "sugerencias-1": {
@@ -2561,7 +2569,7 @@
      }
     ],
     "extra": [],
-    "ms": 10.6
+    "ms": 16.4
    },
    "languagetool": {
     "errors": [
@@ -2576,7 +2584,7 @@
      }
     ],
     "extra": [],
-    "ms": 23.5
+    "ms": 36.7
    }
   },
   "sugerencias-2": {
@@ -2593,7 +2601,7 @@
      }
     ],
     "extra": [],
-    "ms": 4.0
+    "ms": 6.1
    },
    "languagetool": {
     "errors": [
@@ -2608,19 +2616,19 @@
      }
     ],
     "extra": [],
-    "ms": 16.8
+    "ms": 21.0
    }
   },
   "ok-26": {
    "fork": {
     "errors": [],
     "extra": [],
-    "ms": 4.9
+    "ms": 5.5
    },
    "languagetool": {
     "errors": [],
     "extra": [],
-    "ms": 13.3
+    "ms": 17.7
    }
   },
   "nombres-propios-1": {
@@ -2637,7 +2645,7 @@
      }
     ],
     "extra": [],
-    "ms": 31.4
+    "ms": 42.5
    },
    "languagetool": {
     "errors": [
@@ -2652,7 +2660,7 @@
      }
     ],
     "extra": [],
-    "ms": 79.0
+    "ms": 198.7
    }
   },
   "nombres-propios-2": {
@@ -2669,7 +2677,7 @@
      }
     ],
     "extra": [],
-    "ms": 17.1
+    "ms": 19.9
    },
    "languagetool": {
     "errors": [
@@ -2684,7 +2692,135 @@
      }
     ],
     "extra": [],
-    "ms": 25.0
+    "ms": 38.9
+   }
+  },
+  "comas-1": {
+   "fork": {
+    "errors": [
+     {
+      "span": "embargo",
+      "fix": "embargo,",
+      "detected": true,
+      "corrected": true,
+      "rules": [
+       "COMMA_MARCADOR_DISCURSIVO"
+      ]
+     }
+    ],
+    "extra": [],
+    "ms": 7.9
+   },
+   "languagetool": {
+    "errors": [
+     {
+      "span": "embargo",
+      "fix": "embargo,",
+      "detected": true,
+      "corrected": true,
+      "rules": [
+       "COMMA_MARCADOR_DISCURSIVO"
+      ]
+     }
+    ],
+    "extra": [],
+    "ms": 19.7
+   }
+  },
+  "fechas-1": {
+   "fork": {
+    "errors": [
+     {
+      "span": "lunes, 7",
+      "fix": "martes, 7",
+      "detected": true,
+      "corrected": true,
+      "rules": [
+       "ES_DATE_WEEKDAY"
+      ]
+     }
+    ],
+    "extra": [],
+    "ms": 5.9
+   },
+   "languagetool": {
+    "errors": [
+     {
+      "span": "lunes, 7",
+      "fix": "martes, 7",
+      "detected": true,
+      "corrected": true,
+      "rules": [
+       "ES_DATE_WEEKDAY"
+      ]
+     }
+    ],
+    "extra": [],
+    "ms": 25.7
+   }
+  },
+  "permitir-que-1": {
+   "fork": {
+    "errors": [
+     {
+      "span": "que los niños conocer",
+      "fix": "a los niños conocer",
+      "detected": true,
+      "corrected": true,
+      "rules": [
+       "PERMITIR_QUE_A"
+      ]
+     }
+    ],
+    "extra": [],
+    "ms": 5.0
+   },
+   "languagetool": {
+    "errors": [
+     {
+      "span": "que los niños conocer",
+      "fix": "a los niños conocer",
+      "detected": true,
+      "corrected": true,
+      "rules": [
+       "PERMITIR_QUE_A"
+      ]
+     }
+    ],
+    "extra": [],
+    "ms": 22.8
+   }
+  },
+  "numeros-1": {
+   "fork": {
+    "errors": [
+     {
+      "span": "h0tel",
+      "fix": "hotel",
+      "detected": true,
+      "corrected": true,
+      "rules": [
+       "NUMBERS_IN_WORDS"
+      ]
+     }
+    ],
+    "extra": [],
+    "ms": 12.9
+   },
+   "languagetool": {
+    "errors": [
+     {
+      "span": "h0tel",
+      "fix": "hotel",
+      "detected": true,
+      "corrected": true,
+      "rules": [
+       "NUMBERS_IN_WORDS"
+      ]
+     }
+    ],
+    "extra": [],
+    "ms": 27.4
    }
   }
  },

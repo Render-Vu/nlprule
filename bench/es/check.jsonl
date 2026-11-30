@@ -93,3 +93,7 @@
 {"id": "ok-26", "cat": "correcta", "text": "Cuenta con hablantes en todo el mundo.", "errors": []}
 {"id": "nombres-propios-1", "cat": "ortografía", "text": "Me encanta la música de britney speers.", "errors": [{"span": "britney speers", "fix": "Britney Spears"}]}
 {"id": "nombres-propios-2", "cat": "ortografía", "text": "Leí un libro de Garcìa Mrquez.", "errors": [{"span": "Garcìa Mrquez", "fix": "García Márquez"}]}
+{"id": "comas-1", "cat": "puntuación", "text": "Sin embargo no vino a la fiesta.", "errors": [{"span": "embargo", "fix": "embargo,"}]}
+{"id": "fechas-1", "cat": "fechas", "text": "La reunión es el lunes, 7 de octubre de 2014.", "errors": [{"span": "lunes, 7", "fix": "martes, 7"}]}
+{"id": "permitir-que-1", "cat": "verbos", "text": "Eso permitió que los niños conocer el museo.", "errors": [{"span": "que los niños conocer", "fix": "a los niños conocer"}]}
+{"id": "numeros-1", "cat": "ortografía", "text": "Es un h0tel muy bonito.", "errors": [{"span": "h0tel", "fix": "hotel"}]}

@@ -14,7 +14,8 @@ use crate::rule::engine::composition::*;
 use crate::rule::engine::*;
 use crate::rule::grammar::*;
 use crate::rule::match_filter::{
-    AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, FindSuggestions, MatchFilter, MultitokenSpeller, WordFrom,
+    AdvancedSynthesizer, ConfusionCheck, ConfusionPairs, FindSuggestions, MatchFilter, MultitokenSpeller, WordFrom, AdaptSuggestions, ApostropheType,
+    AddCommas, DateCheck, NewYearDate, NumberInWord,
     PostponedAdjectiveConcordance, SuppressMisspelledSuggestions, TokenRef,
 };
 use crate::rule::{id::Index, DisambiguationRule, Rule, SpellingCheck, Unification};
@@ -385,16 +386,27 @@ fn parse_token(
     Ok(parts)
 }
 
+/// A `<match>` as a part of a suggestion or message: with `include_skipped`, the tokens skipped after it too.
+fn parse_match_part(
+    mut m: structure::Match,
+    engine: &Engine,
+    info: &mut BuildInfo,
+) -> Result<SynthesizerPart, Error> {
+    let include_skipped = m.include_skipped.take();
+    let parsed = Box::new(parse_match(m, engine, info)?);
+    match include_skipped.as_deref() {
+        None | Some("none") => Ok(SynthesizerPart::Match(parsed)),
+        Some("all") => Ok(SynthesizerPart::MatchSkipped(parsed, false)),
+        Some("following") => Ok(SynthesizerPart::MatchSkipped(parsed, true)),
+        Some(x) => Err(Error::Unexpected(format!("unknown include_skipped `{}`", x))),
+    }
+}
+
 fn parse_match(
     m: structure::Match,
     engine: &Engine,
     _info: &mut BuildInfo,
 ) -> Result<Match, Error> {
-    if m.include_skipped.is_some() {
-        return Err(Error::Unimplemented(
-            "include_skipped in `match` is not implemented.".into(),
-        ));
-    }
 
     let id =
         m.no.parse::<usize>()
@@ -524,7 +536,7 @@ fn parse_suggestion(
                 parts.extend(parse_synthesizer_text(text.as_str(), engine)?);
             }
             structure::SuggestionPart::Match(m) => {
-                parts.push(SynthesizerPart::Match(parse_match(m, engine, info)?.into()));
+                parts.push(parse_match_part(m, engine, info)?);
             }
         }
     }
@@ -808,9 +820,7 @@ impl Rule {
                     message_parts.extend(parse_synthesizer_text(text.as_str(), &engine)?);
                 }
                 structure::MessagePart::Match(m) => {
-                    message_parts.push(SynthesizerPart::Match(
-                        parse_match(m, &engine, info)?.into(),
-                    ));
+                    message_parts.push(parse_match_part(m, &engine, info)?);
                 }
             }
         }
@@ -988,6 +998,15 @@ fn parse_filter(filter: &structure::Filter, info: &BuildInfo) -> Result<MatchFil
         parsed.map_err(|_| Error::Unexpected(format!("invalid token reference '{}'", value)))
     };
 
+    // `\N`: pattern element N (its last token)
+    let element_ref = |value: &str| -> Result<GraphId, Error> {
+        value
+            .strip_prefix('\\')
+            .and_then(|x| x.parse().ok())
+            .map(GraphId)
+            .ok_or_else(|| Error::Unexpected(format!("filter argument must be '\\N', found '{}'", value)))
+    };
+
     match class {
         "AdvancedSynthesizerFilter" => Ok(MatchFilter::AdvancedSynthesizer(AdvancedSynthesizer {
             lemma_from: token_ref(get("lemmaFrom")?)?,
@@ -1064,6 +1083,44 @@ fn parse_filter(filter: &structure::Filter, info: &BuildInfo) -> Result<MatchFil
                     .map_or(false, |x| x.eq_ignore_ascii_case("true")),
             }))
         }
+        "AdaptSuggestionsFilter" => Ok(MatchFilter::AdaptSuggestions(AdaptSuggestions)),
+        "ApostropheTypeFilter" => Ok(MatchFilter::ApostropheType(ApostropheType {
+            word_from: token_ref(get("wordFrom")?)?,
+            has_typographical: get("hasTypographicalApostrophe")?.eq_ignore_ascii_case("true"),
+        })),
+        "AddCommasFilter" => Ok(MatchFilter::AddCommas(AddCommas {
+            suggest_semicolon: args
+                .get("suggestSemicolon")
+                .map_or(false, |x| x.eq_ignore_ascii_case("true")),
+        })),
+        "DateCheckFilter" => {
+            let number = |key: &str| -> Result<usize, Error> {
+                get(key)?
+                    .parse()
+                    .map_err(|_| Error::Unexpected(format!("DateCheckFilter: invalid `{}`", key)))
+            };
+            if args.contains_key("date") {
+                return Err(Error::Unimplemented("DateCheckFilter with `date`".into()));
+            }
+            Ok(MatchFilter::DateCheck(DateCheck {
+                week_day: number("weekDay")?,
+                day: number("day")?,
+                month: number("month")?,
+                year: if args.contains_key("year") {
+                    Some(number("year")?)
+                } else {
+                    None
+                },
+            }))
+        }
+        "NewYearDateFilter" => Ok(MatchFilter::NewYearDate(NewYearDate {
+            year: element_ref(get("year")?)?,
+            month: element_ref(get("month")?)?,
+            day: element_ref(get("day")?)?,
+        })),
+        "SpanishNumberInWordFilter" => Ok(MatchFilter::NumberInWord(NumberInWord {
+            word: element_ref(get("word")?)?,
+        })),
         // the Java filter of 6.8 does not read its arguments
         "MultitokenSpellerFilter" => Ok(MatchFilter::MultitokenSpeller(MultitokenSpeller)),
         "SpanishSuppressMisspelledSuggestionsFilter" => {

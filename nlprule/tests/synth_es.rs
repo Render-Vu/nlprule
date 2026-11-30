@@ -286,3 +286,33 @@ fn suppress_misspelled_suggestions() {
         vec![vec!["corresponsable"]]
     );
 }
+
+#[test]
+fn remaining_filters() {
+    // AddCommasFilter, DateCheckFilter, AdaptSuggestionsFilter (with include_skipped), checked against
+    // LanguageTool 6.8
+    let first = |text: &str, id: &str| {
+        TOKENIZER
+            .pipe(text)
+            .flat_map(|sentence| RULES.apply_all(&sentence))
+            .find(|s| s.source().split('/').nth(1) == Some(id))
+            .map(|s| (s.span().char().clone(), s.replacements().to_vec()))
+    };
+    let strings = |x: &[&str]| x.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        first("Sin embargo no vino a la fiesta.", "COMMA_MARCADOR_DISCURSIVO"),
+        Some((4..11, strings(&["embargo,"])))
+    );
+    // with a year: does not depend on today
+    assert_eq!(
+        first("La reunión es el lunes, 7 de octubre de 2014.", "ES_DATE_WEEKDAY"),
+        Some((17..25, strings(&["martes, 7", "lunes, 6"])))
+    );
+    assert_eq!(
+        first("Eso permitió que los niños conocer el museo.", "PERMITIR_QUE_A"),
+        Some((
+            13..34,
+            strings(&["a los niños conocer", "que los niños conocieran", "que los niños conociesen"])
+        ))
+    );
+}

@@ -42,14 +42,15 @@ LANG=C.UTF-8 emacs -Q --batch -L emacs -l emacs/nlprule-complete-tests.el -l ema
 **Pasa el banco antes y después de tocar reglas, el compilador o el autocompletado.** Tras una
 mejora intencionada: `--save bench/es/baseline.json`.
 
-Estado actual (binarios de LanguageTool 6.8, referencia LanguageTool 6.8 en Docker): fork 62/70
-errores (59 con la corrección esperada), igual que LanguageTool 62/70 (59), 0/26 falsos positivos,
+Estado actual (binarios de LanguageTool 6.8, referencia LanguageTool 6.8 en Docker): fork 66/74
+errores (63 con la corrección esperada), igual que LanguageTool 66/74 (63), 0/26 falsos positivos,
 autocompletado 12/12. Evolución (sobre 56 errores): binarios 5.2, 17; binarios 6.6, 26; reglas nativas, 32; corrector
 ortográfico, 38; síntesis, 45; filtros y solapamientos, 47. Con 5 frases de `ConfusionCheckFilter` (61):
 47 antes del filtro, 52 después; con `PostponedAdjectiveConcordanceFilter` y 3 frases suyas (64), 56;
 con `SpanishSuppressMisspelledSuggestionsFilter` y 2 frases suyas (66), 58 (55 con la corrección, antes 53);
 con `FindSuggestionsFilter` y 2 frases suyas (68), 60 (57; antes 59, 56);
-con `MultitokenSpellerFilter` y 2 frases suyas (70), 62 (59; antes 62, 57). Ya no
+con `MultitokenSpellerFilter` y 2 frases suyas (70), 62 (59; antes 62, 57);
+con los filtros restantes, `include_skipped` y 4 frases (74), 66 (63; antes 62, 59). Ya no
 hay errores del banco que detecte LanguageTool y el fork no. Para clasificar lo que falta en «XML»/«Java», pasar
 `--lt-rules data/LanguageTool-6.8/org/languagetool/rules/es`.
 Memoria de `nlprule-server`: ~185-190 MiB con el tesauro (~5 MiB; el RSS varía ±7 MiB entre arranques: medir
@@ -61,7 +62,7 @@ varias veces) (LanguageTool en Docker: ~750 MiB); carga en ~2 s.
 |---|---|
 | `nlprule/src/tokenizer/tag.rs` | Tagger: `WordStore` (FST palabra -> id del binario + un buffer id -> palabra), `WordTags` (pares lema/etiqueta en un vector plano), `LemmaForms` (formas de cada lema, para `synthesize`), `words_with_prefix`, `is_known_form` |
 | `nlprule/src/rule/grammar.rs` | sugerencias de las reglas: `Match` (con `PosReplacer`: síntesis de `postag`/`postag_replace`, como `MatchState` de LanguageTool), `Synthesizer` (una sugerencia por combinación de formas), `Conversion`; tests en `tests/synth_es.rs` |
-| `nlprule/src/rule/match_filter.rs` | filtros de las reglas (`<filter>`, los `RuleFilter` de LanguageTool): `MatchFilter::AdvancedSynthesizer`, `MatchFilter::ConfusionCheck` (con `ConfusionPairs`, de `confusion_pairs.txt`), `MatchFilter::PostponedAdjectiveConcordance` (`match_filter/postponed.rs`, traducción línea a línea del Java), `MatchFilter::SuppressMisspelledSuggestions`, `MatchFilter::FindSuggestions` (con `Speller::similar_words`), `MatchFilter::MultitokenSpeller` (con `Speller::multitoken_suggestions`); reciben `FilterInput` (tokens, grafo, frase y el `Speller` si lo hay: `Rules::apply_all_with`, que usa `NativeRules::apply_with`) y cambian mensaje e inicio del aviso con `FilterChanges`; se guardan tras las reglas en el binario (`RulesExtra` y, para las tablas compartidas, `RulesTables` en `rules.rs`); tests en `tests/synth_es.rs` |
+| `nlprule/src/rule/match_filter.rs` | filtros de las reglas (`<filter>`, los `RuleFilter` de LanguageTool): `MatchFilter::AdvancedSynthesizer`, `MatchFilter::ConfusionCheck` (con `ConfusionPairs`, de `confusion_pairs.txt`), `MatchFilter::PostponedAdjectiveConcordance` (`match_filter/postponed.rs`, traducción línea a línea del Java), `MatchFilter::SuppressMisspelledSuggestions`, `MatchFilter::FindSuggestions` (con `Speller::similar_words`), `MatchFilter::MultitokenSpeller` (con `Speller::multitoken_suggestions`), `AdaptSuggestions`, `ApostropheType`, `NumberInWord`, `AddCommas` (`match_filter/commas.rs`), `DateCheck` y `NewYearDate` (`match_filter/dates.rs`, calendario gregoriano propio); reciben `FilterInput` (tokens, grafo, frase y el `Speller` si lo hay: `Rules::apply_all_with`, que usa `NativeRules::apply_with`) y cambian mensaje, inicio o fragmento entero del aviso con `FilterChanges`; se guardan tras las reglas en el binario (`RulesExtra` y, para las tablas compartidas, `RulesTables` en `rules.rs`); tests en `tests/synth_es.rs` |
 | `nlprule/src/tokenizer/sentencizer.rs` | segmentación en frases con las reglas SRX del binario (sustituye a `srx::Rules`, que cortaba mal) |
 | `nlprule/src/native.rs` | reglas en Rust de las que LanguageTool tiene en Java (¿¡, mayúscula inicial, repetición, espacios, `replace.txt`) y resolución de solapamientos como LanguageTool (`same_rule_group`, `clean_overlapping`, prioridades de `Spanish.java`); tests en `tests/native_es.rs` con lo que da LanguageTool |
 | `nlprule/src/spell.rs` | corrector ortográfico sobre el FST del tagger (el mismo diccionario que usa LanguageTool), con los ajustes de `es-ES.info` y el diccionario personal (`PersonalDictionary`); `spell/oflazer.rs`: `findSimilarWords` de morfologik 2.1.9 traducido línea a línea (`Speller::similar_words`, para `FindSuggestionsFilter`; idéntico, orden incluido, en 3632 palabras); `spell/multitoken.rs`: `MultitokenSpeller` de LanguageTool traducido (`Speller::multitoken_suggestions`, con `es_multitoken.txt`; idéntico en 3133 frases, con el orden del `HashMap` de Java); tests en `tests/spell_es.rs` con las sugerencias de LanguageTool |
@@ -188,6 +189,10 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
 - `suppress_misspelled="yes"` (en `<message>` o `<suggestion>`) no usa el corrector sino el **tagger**: cada forma de
   un `<match>` de esas sugerencias que el tagger no conoce es un `<mistake/>` (`MatchState`) y su sugerencia se borra; si
   estaba en el mensaje y no queda ninguna, no hay aviso. Va en `Rule::spelling`, en la sección `RulesSpelling` del binario.
+- `DateCheckFilter` sin año y `NewYearDateFilter` dependen de la fecha de hoy (LanguageTool los prueba con 2014 y en
+  enero): `ES_DATE_WEEKDAY/1` y `DATE_NEW_YEAR/0` fallan en `test` y está bien.
+- `include_skipped`: nlprule guarda los tokens que salta un `skip` en grupos propios del grafo, entre el elemento y el
+  siguiente (`SynthesizerPart::MatchSkipped`, `grammar.rs::skipped_text`).
 - Tras cambiar `MatchFilter`, **recompilar `nlprule-server`**: el viejo descarta todos los filtros de las reglas
   nuevas (sale `{suggestion}` literal y avisos sin sugerencia), y el banco parece un desastre de falsos positivos.
 - Memoria tras la carga: muchas asignaciones pequeñas que se liberan entre otras vivas dejan el heap
@@ -217,10 +222,11 @@ Emacs `nlprule-synonyms`).
 
 Siguiente, por impacto:
 
-1. **Más filtros Java** (25 reglas; «filter X is not implemented» en el log de `compile`), como variantes
-   nuevas al final de `MatchFilter` (hechos: `ConfusionCheckFilter`, 57; `PostponedAdjectiveConcordanceFilter`, 3;
-   `SpanishSuppressMisspelledSuggestionsFilter`, 21; `FindSuggestionsFilter`, 41; `MultitokenSpellerFilter`, 17): `AddCommasFilter` (13)
-   y otros menores. Código Java en
+1. **Filtros Java**: todos los del español portados (`ConfusionCheckFilter`, 57; `PostponedAdjectiveConcordanceFilter`, 3;
+   `SpanishSuppressMisspelledSuggestionsFilter`, 21; `FindSuggestionsFilter`, 41; `MultitokenSpellerFilter`, 17;
+   `AddCommasFilter`, 13; `AdaptSuggestionsFilter`, `ApostropheTypeFilter`, `DateCheckFilter`, 4 cada uno;
+   `NewYearDateFilter`, `SpanishNumberInWordFilter`, 1). Al cambiar de versión de LanguageTool, mirar «filter X is not
+   implemented» en el log de `compile`. Código Java en
    `languagetool-language-modules/es/.../rules/es/` y `languagetool-core/.../rules/` (etiqueta `v6.8`).
    Reglas Java sin portar activas en LanguageTool: `ES_UNPAIRED_BRACKETS`, `replace_verbs.txt`,
    `wrongWordInContext.txt`.
@@ -228,7 +234,8 @@ Siguiente, por impacto:
    (lema + etiqueta); guardarlas por forma y categoría (p. ej. claves `pueblo/N`, `pueblo/V`) y usar la
    de la lectura que encaja con el contexto. Ya hay frecuencias por forma (`es_freq.txt`, misma licencia
    que los binarios), usadas por el corrector.
-3. Restos del compilador: `<match>` con `postag_replace` dentro de `<token>` (7), `include_skipped` (2),
+3. Restos del compilador y del tokenizer: `<match>` con `postag_replace` dentro de `<token>` (7), la raya «—» como token
+   propio (P-09: el tokenizer de LanguageTool hace un token de cada carácter que no es de palabra; `COMMA_MARCADOR_DISCURSIVO/6`),
    excepciones negadas sobre el lema (ver trampas); antipatrones con `<unify>` y `<unify-ignore>` opcional no
    paran el aviso (`AGREEMENT_POSTPONED_ADJ`, «comparadas con (algunas)…»); los compuestos con prefijo de `SpanishTagger.additionalTags`
    («autoconsidera», adverbios en «-mente», «super-», con guion) no los conoce el tagger del fork: el corrector los marca y

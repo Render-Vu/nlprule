@@ -414,6 +414,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
             // a filter may change the message, so it is built first for those rules
             let mut message = None;
             let mut start_back = 0;
+            let mut new_span = None;
             if let Some(filter) = &rule.filter {
                 let tokens = pattern_tokens(&graph, sentence, rule.engine.parts());
                 let input = match_filter::FilterInput {
@@ -423,6 +424,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                         start_group.span.start(),
                         end_group.span.end(),
                     )),
+                    marker_span: (start_group.span.start(), end_group.span.end()),
                     graph: &graph,
                     sentence,
                     speller,
@@ -430,11 +432,13 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                 let mut changes = match_filter::FilterChanges {
                     message: rule.message.apply_message(sentence, &graph, start, end),
                     start_back: 0,
+                    span: None,
                 };
                 replacements =
                     filter.apply(&input, replacements, &mut changes, sentence.tagger())?;
                 message = Some(changes.message);
                 start_back = changes.start_back;
+                new_span = changes.span;
             }
 
             let start = if !replacements.is_empty()
@@ -477,6 +481,8 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                 start
             };
             let end = end_group.span.end();
+            // a filter which made a new match elsewhere (`AddCommasFilter`, `DateCheckFilter`)
+            let (start, end) = new_span.unwrap_or((start, end));
 
             // this should never happen, but just return None instead of raising an Error
             // `end` COULD be equal to `start` if the suggestion is to insert text at this position

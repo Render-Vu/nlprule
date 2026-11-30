@@ -194,6 +194,61 @@ pub enum SynthesizerPart {
     Text(String),
     // Regex with the `fancy_regex` backend is large on the stack
     Match(Box<Match>),
+    /// `include_skipped` of LanguageTool: the match followed by the tokens skipped after its element (`true`:
+    /// `following`, only the skipped tokens). New variants go at the end.
+    MatchSkipped(Box<Match>, bool),
+}
+
+/// The tokens skipped after the element `id` (nlprule keeps them in the groups between it and the next element),
+/// with the spaces before them, as `MatchState.setToken`; `following` drops the first space.
+fn skipped_text(id: GraphId, following: bool, sentence: &MatchSentence, graph: &MatchGraph) -> String {
+    let index = graph.get_index(id);
+    let next_index = match graph.try_by_id(GraphId(id.0 + 1)) {
+        Some(next) => graph
+            .groups()
+            .iter()
+            .position(|x| std::ptr::eq(x, next))
+            .unwrap_or(index + 1),
+        None => return String::new(),
+    };
+    let mut out = String::new();
+    let mut first = true;
+    for group in graph.groups().get(index + 1..next_index).unwrap_or_default() {
+        for token in group.tokens(sentence) {
+            if token.has_space_before() && !(first && following) {
+                out.push(' ');
+            }
+            out.push_str(token.word().text().as_str());
+            first = false;
+        }
+    }
+    out
+}
+
+impl SynthesizerPart {
+    /// The texts of a match part (see [Match::apply]), with the skipped tokens.
+    fn match_texts(&self, sentence: &MatchSentence, graph: &MatchGraph) -> Option<Vec<String>> {
+        match self {
+            SynthesizerPart::Text(_) => None,
+            SynthesizerPart::Match(m) => Some(m.apply(sentence, graph)),
+            SynthesizerPart::MatchSkipped(m, following) => {
+                let skipped = skipped_text(m.id, *following, sentence, graph);
+                let texts = if *following {
+                    vec![String::new()]
+                } else {
+                    m.apply(sentence, graph)
+                };
+                Some(texts.into_iter().map(|x| x + &skipped).collect())
+            }
+        }
+    }
+
+    fn as_match(&self) -> Option<&Match> {
+        match self {
+            SynthesizerPart::Text(_) => None,
+            SynthesizerPart::Match(m) | SynthesizerPart::MatchSkipped(m, _) => Some(m),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -229,8 +284,8 @@ impl Synthesizer {
         for part in &self.parts {
             match part {
                 SynthesizerPart::Text(t) => outputs.iter_mut().for_each(|x| x.push_str(t)),
-                SynthesizerPart::Match(m) => {
-                    let mut texts = m.apply(sentence, graph);
+                _ => {
+                    let mut texts = part.match_texts(sentence, graph).unwrap_or_default();
                     if let Some(is_known) = is_known {
                         texts.retain(|text| is_known(text));
                     }
@@ -262,9 +317,10 @@ impl Synthesizer {
         for part in &self.parts {
             match part {
                 SynthesizerPart::Text(t) => output.push_str(t),
-                SynthesizerPart::Match(m) => {
-                    let texts = m.apply(sentence, graph);
+                _ => {
+                    let texts = part.match_texts(sentence, graph).unwrap_or_default();
                     if texts.is_empty() {
+                        let m = part.as_match().expect("a match part");
                         output.push_str(graph.by_id(m.id).text(sentence));
                     } else {
                         output.push_str(&texts.join(", "));
@@ -284,7 +340,7 @@ impl Synthesizer {
         start: GraphId,
     ) -> String {
         let starts_with_conversion = match &self.parts[..] {
-            [SynthesizerPart::Match(m), ..] => m.has_conversion(),
+            [first, ..] => first.as_match().map_or(false, Match::has_conversion),
             _ => false,
         };
 

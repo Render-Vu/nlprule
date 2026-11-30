@@ -13,7 +13,12 @@ use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod commas;
+mod dates;
 mod postponed;
+
+pub(crate) use commas::AddCommas;
+pub(crate) use dates::{DateCheck, NewYearDate};
 
 /// What a filter changes of a match besides its replacements.
 pub(crate) struct FilterChanges {
@@ -21,6 +26,8 @@ pub(crate) struct FilterChanges {
     pub(crate) message: String,
     /// Chars to move the start of the match back (`setOffsetPosition(getFromPos() - n, ...)`).
     pub(crate) start_back: usize,
+    /// A new span of the match (start and end), for filters which return a new `RuleMatch` elsewhere.
+    pub(crate) span: Option<(Position, Position)>,
 }
 
 /// What a filter sees of a match.
@@ -31,6 +38,8 @@ pub(crate) struct FilterInput<'a, 't> {
     pub(crate) marker_start: usize,
     /// The marked text (`getOriginalErrorStr()`).
     pub(crate) marker_text: &'a str,
+    /// Start and end of the marked text (`getFromPos()`, `getToPos()`).
+    pub(crate) marker_span: (Position, Position),
     pub(crate) graph: &'a MatchGraph<'t>,
     pub(crate) sentence: &'t MatchSentence<'t>,
     /// The spell checker, if the caller has one (the filters of LanguageTool which use it act as
@@ -669,6 +678,99 @@ impl MultitokenSpeller {
     }
 }
 
+lazy_static! {
+    /// `ES_CONTRACTIONS` of `Spanish.adaptSuggestion`.
+    static ref ES_CONTRACTIONS: regex::Regex = regex::Regex::new(r"\b([Aa]|[Dd]e) e(l)\b").unwrap();
+}
+
+/// `AdaptSuggestionsFilter` (with `Spanish.adaptSuggestion`): "a el" -> "al", "de el" -> "del".
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub(crate) struct AdaptSuggestions;
+
+impl AdaptSuggestions {
+    fn apply(&self, replacements: Vec<String>) -> Option<Vec<String>> {
+        Some(
+            replacements
+                .into_iter()
+                .map(|x| ES_CONTRACTIONS.replace_all(&x, "$1$2").into_owned())
+                .collect(),
+        )
+    }
+}
+
+/// `ApostropheTypeFilter`: the match only if the token has (or has not) a typographic apostrophe.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub(crate) struct ApostropheType {
+    pub(crate) word_from: TokenRef,
+    pub(crate) has_typographical: bool,
+}
+
+impl ApostropheType {
+    fn apply(&self, input: &FilterInput, replacements: Vec<String>) -> Option<Vec<String>> {
+        let token = self.word_from.resolve(input.tokens, input.marker_start)?;
+        (has_typographic_apostrophe(input.sentence, token) == self.has_typographical)
+            .then(|| replacements)
+    }
+}
+
+/// `AnalyzedTokenReadings.hasTypographicApostrophe`, set by `SpanishTagger`: the token has `’` and is longer than one
+/// char, or comes right after "l" or "d" or right before "s".
+fn has_typographic_apostrophe(sentence: &MatchSentence, token: &Token) -> bool {
+    let text = token.word().text().as_str();
+    if !text.contains('’') {
+        return false;
+    }
+    if text.chars().count() > 1 {
+        return true;
+    }
+    let tokens: Vec<&Token> = sentence.iter().collect();
+    let i = match tokens.iter().position(|x| std::ptr::eq(*x, token)) {
+        Some(i) => i,
+        None => return false,
+    };
+    let previous = (i > 0 && !token.has_space_before())
+        .then(|| tokens[i - 1].word().text().as_str().to_lowercase());
+    let next = tokens
+        .get(i + 1)
+        .filter(|x| !x.has_space_before())
+        .map(|x| x.word().text().as_str().to_lowercase());
+    matches!(previous.as_deref(), Some("l") | Some("d")) || next.as_deref() == Some("s")
+}
+
+/// `SpanishNumberInWordFilter` (`AbstractNumberInWordFilter`): a word with digits ("h0la"), with "o" for "0" or
+/// without the digits if that is a correct word, else the spelling suggestions of the word without digits.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub(crate) struct NumberInWord {
+    pub(crate) word: GraphId,
+}
+
+impl NumberInWord {
+    fn apply(&self, input: &FilterInput, tagger: &Tagger) -> Option<Vec<String>> {
+        let speller = input.speller?;
+        let word = input
+            .graph
+            .try_by_id(self.word)?
+            .tokens(input.sentence)
+            .next_back()?
+            .word()
+            .text()
+            .as_str();
+        let with_o = word.replace('0', "o");
+        let without_digits: String = word.chars().filter(|c| !c.is_ascii_digit()).collect();
+        let mut replacements = Vec::new();
+        if !speller.is_misspelled(tagger, &with_o) && word != with_o {
+            replacements.push(with_o);
+        }
+        if !speller.is_misspelled(tagger, &without_digits) {
+            replacements.push(without_digits.clone());
+        }
+        if replacements.is_empty() {
+            replacements.extend(speller.suggest(tagger, &without_digits));
+        }
+        (!replacements.is_empty()).then(|| replacements)
+    }
+}
+
 /// A filter of a rule. New variants go at the end to keep existing binaries valid.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(crate) enum MatchFilter {
@@ -678,6 +780,12 @@ pub(crate) enum MatchFilter {
     SuppressMisspelledSuggestions(SuppressMisspelledSuggestions),
     FindSuggestions(FindSuggestions),
     MultitokenSpeller(MultitokenSpeller),
+    AdaptSuggestions(AdaptSuggestions),
+    ApostropheType(ApostropheType),
+    AddCommas(AddCommas),
+    DateCheck(DateCheck),
+    NewYearDate(NewYearDate),
+    NumberInWord(NumberInWord),
 }
 
 impl MatchFilter {
@@ -705,6 +813,12 @@ impl MatchFilter {
             }
             MatchFilter::FindSuggestions(filter) => filter.apply(input, replacements, tagger),
             MatchFilter::MultitokenSpeller(filter) => filter.apply(input, tagger),
+            MatchFilter::AdaptSuggestions(filter) => filter.apply(replacements),
+            MatchFilter::ApostropheType(filter) => filter.apply(input, replacements),
+            MatchFilter::AddCommas(filter) => filter.apply(input, changes),
+            MatchFilter::DateCheck(filter) => filter.apply(input, changes),
+            MatchFilter::NewYearDate(filter) => filter.apply(input, replacements, changes),
+            MatchFilter::NumberInWord(filter) => filter.apply(input, tagger),
         }
     }
 }
