@@ -56,6 +56,21 @@ pub(crate) fn tokenizer_skip_unsupported(lang_code: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// The readings the tagger adds to words without any (`"additional_tags": "es"` in `tokenizer.json`, for the
+/// `additionalTags` of LanguageTool's `SpanishTagger`). A compile-time option read from the raw JSON: the tagger
+/// options are serialized and can not get new fields.
+pub(crate) fn tokenizer_additional_tags(lang_code: &str) -> crate::tokenizer::tag::AdditionalTags {
+    use crate::tokenizer::tag::AdditionalTags;
+    match TOKENIZER_CONFIGS_RAW
+        .get(lang_code)
+        .and_then(|config| config.get("additional_tags"))
+        .and_then(serde_json::Value::as_str)
+    {
+        Some("es") => AdditionalTags::Spanish,
+        _ => AdditionalTags::None,
+    }
+}
+
 /// Gets the tokenizer language options for the language code
 pub(crate) fn tokenizer_lang_options(lang_code: &str) -> Option<TokenizerLangOptions> {
     TOKENIZER_LANG_OPTIONS.get(lang_code).cloned()

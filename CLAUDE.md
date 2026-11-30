@@ -196,6 +196,10 @@ versión de LanguageTool, comparar las subreglas de la lista con las de la versi
   enero): `ES_DATE_WEEKDAY/1` y `DATE_NEW_YEAR/0` fallan en `test` y está bien.
 - `include_skipped`: nlprule guarda los tokens que salta un `skip` en grupos propios del grafo, entre el elemento y el
   siguiente (`SynthesizerPart::MatchSkipped`, `grammar.rs::skipped_text`).
+- `additionalTags` de `SpanishTagger` (D-39) en `tokenizer/tag/spanish.rs`: lecturas para palabras sin ninguna
+  («ecográficamente» `RG`, «autoconsidera», «superbonito», «templado-frescos»), y el tokenizer no parte una palabra con
+  guion que el tagger reconoce. Se activa con `"additional_tags": "es"` en `configs/es/tokenizer.json` (JSON crudo) y va
+  en `TokenizerExtra`, una sección tras el tokenizer en el binario (`Tagger::additional_tags`, campo de ejecución).
 - Tokenizer del español como `SpanishWordTokenizer` (D-38): `extra_split_chars` con la raya «—», «―», ¹²³ y ′″ (no «ㅡ»,
   que es una letra); la regex de números protege cada dígito-[.,]-dígito una sola vez («20.1.1985» → «20.1», «.»,
   «1985») e incluye `%‰‱°§€£$&` como caracteres de palabra. `configs/es/*.json` entra en `compile` por `build.rs`:
@@ -242,12 +246,9 @@ Siguiente, por impacto:
    de la lectura que encaja con el contexto. Ya hay frecuencias por forma (`es_freq.txt`, misma licencia
    que los binarios), usadas por el corrector.
 3. Restos del compilador y del tokenizer: `<match>` con `postag_replace` dentro de `<token>` (7); tokens distintos de
-   LanguageTool en 16 de 6701 ejemplos (compuestos con guion que su tagger conoce, P-08; `’` → `'`; «4,9.27»);
+   LanguageTool: ver abajo;
    excepciones negadas sobre el lema (ver trampas); antipatrones con `<unify>` y `<unify-ignore>` opcional no
-   paran el aviso (`AGREEMENT_POSTPONED_ADJ`, «comparadas con (algunas)…»); los compuestos con prefijo de `SpanishTagger.additionalTags`
-   («autoconsidera», adverbios en «-mente», «super-», con guion) no los conoce el tagger del fork: el corrector los marca y
-   `suppress_misspelled` quita «auto-considera» → «autoconsidera» (`AUTO_NO_SEPARADO/1`; cambia el etiquetado de todo,
-   necesita plan: P-08).
+   paran el aviso (`AGREEMENT_POSTPONED_ADJ`, «comparadas con (algunas)…»); tokens distintos de LanguageTool en 9 de 6701 ejemplos (`’` → `'`, «4,9.27», casos sueltos).
 4. Autocompletado: más contexto (preposiciones, verbos + infinitivo), predicción sin prefijo.
 5. Ampliar el corpus del banco y revisar casos discutibles (p. ej. «Se lo di a el ayer»).
 6. Sinónimos: antónimos de otra fuente (el tesauro de LibreOffice solo marca 20; candidatos: WordNet español del

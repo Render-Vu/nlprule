@@ -126,12 +126,13 @@ pub fn compile(
         })?;
 
     info!("Creating tagger.");
-    let tagger = Tagger::from_dumps(
+    let mut tagger = Tagger::from_dumps(
         &paths.tag_paths,
         &paths.tag_remove_paths,
         &common_words,
         tagger_lang_options,
     )?;
+    tagger.additional_tags = utils::tokenizer_additional_tags(&lang_code);
 
     let mut hasher = DefaultHasher::default();
     let mut word_store = tagger.word_store().iter().collect::<Vec<_>>();

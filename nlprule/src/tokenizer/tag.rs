@@ -1,6 +1,9 @@
 //! A dictionary-based tagger.
 
 use crate::{types::*, utils::parallelism::MaybeParallelRefIterator};
+
+mod spanish;
+pub use spanish::AdditionalTags;
 use bimap::BiMap;
 use fst::{Automaton, IntoStreamer, Map, Streamer};
 use log::error;
@@ -330,6 +333,7 @@ impl From<TaggerFields> for Tagger {
             word_store,
             lang_options: data.lang_options,
             lemma_forms: OnceCell::new(),
+            additional_tags: AdditionalTags::None,
         }
     }
 }
@@ -706,12 +710,17 @@ pub struct TagIter<'a> {
     tagger: &'a Tagger,
     tag_iter: StrictTagIter<'a>,
     prefix: Option<&'a str>,
+    /// Readings which are not from the dictionary ([AdditionalTags]), after those of `tag_iter`.
+    extra: std::vec::IntoIter<WordData<'a>>,
 }
 
 impl<'a> Iterator for TagIter<'a> {
     type Item = WordData<'a>;
 
     fn next(&mut self) -> Option<Self::Item> {
+        if self.tag_iter.len() == 0 {
+            return self.extra.next();
+        }
         self.tag_iter.next().map(|data| {
             let lemma = if let Some(prefix) = &self.prefix {
                 self.tagger
@@ -728,7 +737,7 @@ impl<'a> Iterator for TagIter<'a> {
 impl<'a> FusedIterator for TagIter<'a> {}
 impl<'a> ExactSizeIterator for TagIter<'a> {
     fn len(&self) -> usize {
-        self.tag_iter.len()
+        self.tag_iter.len() + self.extra.len()
     }
 }
 
@@ -775,6 +784,8 @@ pub struct Tagger {
     pub(crate) lang_options: TaggerLangOptions,
     /// Built on the first synthesis (not serialized).
     pub(crate) lemma_forms: OnceCell<LemmaForms>,
+    /// Readings for words without any (not serialized with the tagger: a section after the tokenizer).
+    pub(crate) additional_tags: AdditionalTags,
 }
 
 impl Tagger {
@@ -1005,6 +1016,7 @@ impl Tagger {
                 },
             ),
             prefix: None,
+            extra: Vec::new().into_iter(),
         };
 
         // compound splitting heuristic, seems to work reasonably well
@@ -1042,11 +1054,20 @@ impl Tagger {
                             tagger: &self,
                             tag_iter: next_tags,
                             prefix: Some(&word[..i]),
+                            extra: Vec::new().into_iter(),
                         };
                         break;
                     }
                 }
             }
+        }
+
+        // `additionalTags` of the language's tagger in LanguageTool (not for words in mixed case)
+        if tags.len() == 0
+            && self.additional_tags == AdditionalTags::Spanish
+            && !spanish::is_mixed_case(word)
+        {
+            tags.extra = self.spanish_additional_tags(word).into_iter();
         }
 
         tags

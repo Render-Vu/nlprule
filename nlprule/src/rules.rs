@@ -299,7 +299,7 @@ struct RulesTablesRef<'a> {
 
 /// Reads an optional section after the rules: `None` at the end of the binary (silently) or if it
 /// can not be read (with a warning).
-fn read_section<R: Read, T: serde::de::DeserializeOwned>(reader: R, name: &str) -> Option<T> {
+pub(crate) fn read_section<R: Read, T: serde::de::DeserializeOwned>(reader: R, name: &str) -> Option<T> {
     match bincode::deserialize_from::<_, T>(reader) {
         Ok(section) => Some(section),
         Err(error) => {

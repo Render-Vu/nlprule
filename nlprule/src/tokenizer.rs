@@ -149,6 +149,15 @@ impl<'t> Iterator for SentenceIter<'t> {
     }
 }
 
+/// Data of the tokenizer stored after it in the binary, outside the serialized [Tokenizer] (whose structs can not
+/// get new fields): binaries without it still load, and older code reads newer binaries. Something new goes in a new
+/// section after this one.
+#[derive(Serialize, Deserialize, Default)]
+struct TokenizerExtra {
+    /// Readings of the tagger for words without any (`additionalTags` of LanguageTool's tagger).
+    additional_tags: tag::AdditionalTags,
+}
+
 /// The complete Tokenizer doing tagging, chunking and disambiguation.
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct Tokenizer {
@@ -167,18 +176,28 @@ impl Tokenizer {
     /// - If the file can not be opened.
     /// - If the file content can not be deserialized to a rules set.
     pub fn new<P: AsRef<Path>>(p: P) -> Result<Self, Error> {
-        let reader = BufReader::new(File::open(p.as_ref())?);
-        Ok(bincode::deserialize_from(reader)?)
+        Self::from_reader(BufReader::new(File::open(p.as_ref())?))
     }
 
-    /// Creates a new tokenizer from a reader.
-    pub fn from_reader<R: Read>(reader: R) -> Result<Self, Error> {
-        Ok(bincode::deserialize_from(reader)?)
+    /// Creates a new tokenizer from a reader. Reads the [TokenizerExtra] after the tokenizer if there is one
+    /// (binaries of upstream nlprule and older ones of the fork have none).
+    pub fn from_reader<R: Read>(mut reader: R) -> Result<Self, Error> {
+        let mut tokenizer: Tokenizer = bincode::deserialize_from(&mut reader)?;
+        if let Some(extra) = crate::rules::read_section::<_, TokenizerExtra>(&mut reader, "tokenizer extra") {
+            if let Some(tagger) = Arc::get_mut(&mut tokenizer.tagger) {
+                tagger.additional_tags = extra.additional_tags;
+            }
+        }
+        Ok(tokenizer)
     }
 
-    /// Serializes this rules set to a writer.
-    pub fn to_writer<W: Write>(&self, writer: W) -> Result<(), Error> {
-        Ok(bincode::serialize_into(writer, &self)?)
+    /// Serializes this tokenizer to a writer, with the [TokenizerExtra] after it.
+    pub fn to_writer<W: Write>(&self, mut writer: W) -> Result<(), Error> {
+        bincode::serialize_into(&mut writer, &self)?;
+        let extra = TokenizerExtra {
+            additional_tags: self.tagger.additional_tags,
+        };
+        Ok(bincode::serialize_into(&mut writer, &extra)?)
     }
 
     /// Gets all disambigation rules in the order they are applied.
@@ -254,8 +273,13 @@ impl Tokenizer {
         let split_text = |text: &'t str| {
             let mut tokens = Vec::new();
             for pretoken in split(text, split_char) {
-                // if the token is in the dictionary, we add it right away
-                if self.tagger.id_word(pretoken.into()).1.is_some() {
+                // if the token is in the dictionary, we add it right away; a word with a hyphen too if the tagger
+                // knows it (`SpanishWordTokenizer.wordsToAdd`: also by `additionalTags`, "templado-frescos")
+                if self.tagger.id_word(pretoken.into()).1.is_some()
+                    || (pretoken.contains('-')
+                        && self.tagger.additional_tags != tag::AdditionalTags::None
+                        && self.tagger.get_tags(pretoken).len() > 0)
+                {
                     tokens.push(pretoken);
                 } else {
                     // otherwise, potentially split it again with `extra_split_chars` e. g. "-"

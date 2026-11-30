@@ -170,6 +170,7 @@ impl Tagger {
             tag_store,
             lang_options,
             lemma_forms: Default::default(),
+            additional_tags: Default::default(),
         })
     }
 }

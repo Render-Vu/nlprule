@@ -1,6 +1,7 @@
 {
     "allow_errors": true,
     "skip_unsupported": true,
+    "additional_tags": "es",
     "ignore_ids": [
         "DISAMBIGUATION/IGNORE_ENGLISH_WORDS",
         "DISAMBIGUATION/IGNORE_ENGLISH_WORDS2"
