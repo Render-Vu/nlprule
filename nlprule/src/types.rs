@@ -27,7 +27,7 @@ pub mod owned {
 
     impl WordId {
         /// Gets this ID as a reference ID.
-        pub fn as_ref_id(&self) -> super::WordId {
+        pub fn as_ref_id(&self) -> super::WordId<'_> {
             super::WordId(self.0.as_str().into(), self.1)
         }
     }
@@ -44,7 +44,7 @@ pub mod owned {
 
     impl PosId {
         /// Gets this ID as a reference ID.
-        pub fn as_ref_id(&self) -> super::PosId {
+        pub fn as_ref_id(&self) -> super::PosId<'_> {
             super::PosId::regular(self.0.as_str(), self.1)
         }
     }
@@ -134,7 +134,7 @@ impl<'t> IncompleteSentence<'t> {
     }
 
     /// Returns an iterator over tokens by reference.
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &IncompleteToken> {
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &IncompleteToken<'_>> {
         self.tokens.iter()
     }
 
@@ -211,7 +211,7 @@ impl<'t> Sentence<'t> {
     }
 
     /// Returns an iterator over tokens by reference.
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Token> {
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Token<'_>> {
         self.tokens.iter()
     }
 

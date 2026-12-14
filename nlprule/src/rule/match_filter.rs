@@ -252,6 +252,7 @@ pub(crate) struct ConfusionPairs {
     pub(crate) words: DefaultHashMap<String, Vec<(String, String)>>,
 }
 
+#[cfg_attr(not(feature = "compile"), allow(dead_code))] // used when compiling the binaries
 impl ConfusionPairs {
     /// Parses the `form;correct;POSTAG` lines (`#` starts a comment).
     pub(crate) fn parse(text: &str) -> Result<Self, String> {

@@ -285,19 +285,9 @@ pub struct Synthesizer {
 }
 
 impl Synthesizer {
-    /// The suggestions: one for each combination of the forms of the matches (usually one).
-    pub fn apply(
-        &self,
-        sentence: &MatchSentence,
-        graph: &MatchGraph,
-        start: GraphId,
-        end: GraphId,
-    ) -> Vec<String> {
-        self.apply_checked(sentence, graph, start, end, None, true)
-    }
-
-    /// As [Synthesizer::apply]; with `is_known`, only the forms of the matches it accepts (`suppress_misspelled` of
-    /// LanguageTool: a form the tagger does not know is a `<mistake/>` and its suggestion is dropped).
+    /// The suggestions: one for each combination of the forms of the matches (usually one). With `is_known`, only
+    /// the forms of the matches it accepts (`suppress_misspelled` of LanguageTool: a form the tagger does not know is
+    /// a `<mistake/>` and its suggestion is dropped).
     pub(crate) fn apply_checked(
         &self,
         sentence: &MatchSentence,

@@ -400,14 +400,14 @@ impl<'t> MatchSentence<'t> {
         }
     }
 
-    pub fn index(&self, index: usize) -> &Token {
+    pub fn index(&self, index: usize) -> &Token<'_> {
         match index {
             0 => &self.sent_start,
             i => &self.sentence.tokens()[i - 1],
         }
     }
 
-    pub fn iter(&'t self) -> impl DoubleEndedIterator<Item = &'t Token> {
+    pub fn iter(&'t self) -> impl DoubleEndedIterator<Item = &'t Token<'t>> {
         iter::once(self.sent_start).chain(self.sentence.iter())
     }
 

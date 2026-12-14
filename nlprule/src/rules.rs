@@ -22,6 +22,7 @@ use std::{
 };
 
 /// Language-dependent options for a rule set.
+#[cfg_attr(not(feature = "compile"), allow(dead_code))] // used when compiling the binaries
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct RulesLangOptions {
     /// Whether to allow errors while constructing the rules.

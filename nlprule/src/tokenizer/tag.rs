@@ -894,7 +894,7 @@ impl Tagger {
 
     /// Directly looks up the given word in the `tags` map and returns
     /// corresponding [WordData].
-    fn get_raw(&self, word: &str) -> RawTagIter {
+    fn get_raw(&self, word: &str) -> RawTagIter<'_> {
         let slice = self
             .word_store
             .get_by_left(word)
@@ -915,7 +915,7 @@ impl Tagger {
     /// - Adds tags for the lower variant of the word (if `add_lower` is `AddLower::Always`).
     /// - Adds tags for the lower variant of the word if no [WordData] is found otherwise.
     /// (if `add_lower` is `AddLower::IfEmpty`).
-    fn get_strict_tags(&self, word: &str, add_lower: AddLower) -> StrictTagIter {
+    fn get_strict_tags(&self, word: &str, add_lower: AddLower) -> StrictTagIter<'_> {
         let tag_iter = self.get_raw(&word);
         let lower_tag_iter = if (matches!(add_lower, AddLower::Always)
             || (matches!(add_lower, AddLower::IfEmpty) && tag_iter.len() == 0))

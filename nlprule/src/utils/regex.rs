@@ -7,7 +7,7 @@ use once_cell::sync::OnceCell;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::hash::{Hash, Hasher};
 
-pub use regex_impl::{CaptureMatches, Captures, Match, Matches};
+pub use regex_impl::CaptureMatches;
 
 #[derive(Debug)]
 pub struct Regex {

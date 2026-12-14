@@ -238,7 +238,7 @@ impl Model {
         hash_fn: H,
         valid_fn: V,
         size: usize,
-    ) -> Vec<Sequence> {
+    ) -> Vec<Sequence<'_>> {
         let mut prev: BinaryHeap<Sequence> = BinaryHeap::new();
         let mut next: BinaryHeap<Sequence> = BinaryHeap::new();
         prev.push(Sequence::default());
@@ -538,7 +538,7 @@ impl MaxentPosTagger {
         }
     }
 
-    fn tag(&self, tokens: &[&str]) -> Sequence {
+    fn tag(&self, tokens: &[&str]) -> Sequence<'_> {
         self.model
             .beam_search(
                 tokens,
@@ -677,7 +677,7 @@ impl MaxentChunker {
         ];
     }
 
-    fn chunk(&self, input: &[(&str, &str)]) -> Sequence {
+    fn chunk(&self, input: &[(&str, &str)]) -> Sequence<'_> {
         self.model
             .beam_search(
                 input,

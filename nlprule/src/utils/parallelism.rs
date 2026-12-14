@@ -3,6 +3,9 @@
 //! Copied from huggingface/tokenizers v0.1.1. Only change is "TOKENIZERS_PARALLELISM" to "NLPRULE_PARALLELISM"
 //!
 
+// Copied whole from tokenizers: not every helper is used.
+#![allow(dead_code)]
+
 use rayon::iter::IterBridge;
 use rayon::prelude::*;
 use rayon_cond::CondIterator;

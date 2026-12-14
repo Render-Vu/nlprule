@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 /// in LanguageTool). New variants go at the end.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum AdditionalTags {
+    /// No additional readings.
     None,
+    /// The Spanish ones: prefixes, adverbs in -mente and compounds.
     Spanish,
 }
 
